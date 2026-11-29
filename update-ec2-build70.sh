@@ -6,10 +6,10 @@ test "$(node -p "process.versions.node.split('.')[0]")" = 24
 test "$(node -p "require('./package.json').version")" = 70.0.0
 git -C "$STAGE" diff --quiet HEAD -- aws/
 
-echo 'Validando a Build 70 com o jogo ainda rodando…'
-env -i HOME="$HOME" PATH="$PATH" LANG=C.UTF-8 NODE_OPTIONS=--max-old-space-size=128 \
+echo 'Validando a Build 70 com o jogo ainda rodando · recuperação HTTP de 20 min…'
+env -i HOME="$HOME" PATH="$PATH" LANG=C.UTF-8 NODE_OPTIONS=--max-old-space-size=128 ALCA_TEST_RECOVERY_MINUTES=20 \
   timeout --kill-after=10s 4m node --test --test-isolation=none \
-    --test-concurrency=1 --test-timeout=60000 tests/*.test.mjs |
+    --test-concurrency=1 --test-timeout=60000 tests/*.test.mjs 2>&1 |
   tee "$STAGE/testes.log"
 
 sudo bash -s -- "$STAGE" <<'ADMIN'

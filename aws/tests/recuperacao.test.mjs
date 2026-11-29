@@ -51,12 +51,17 @@ function rewind(database,id,ms){
   db.close();
 }
 
-test('o servidor Node conclui 12 h offline com progresso e pausa entre lotes', {timeout:210000}, async t=>{
+// O deploy em instâncias pequenas exercita a mesma recuperação HTTP com um save menor.
+const smokeRecovery=process.env.ALCA_TEST_RECOVERY_MINUTES==='20';
+const recoveryMinutes=smokeRecovery?20:12*60;
+
+test('o servidor Node conclui '+(smokeRecovery?'20 min':'12 h')+' offline com progresso e pausa entre lotes', {timeout:210000}, async t=>{
   const dir=await mkdtemp(join(tmpdir(),'alca-recuperacao-'));
   const database=join(dir,'alca.sqlite');
   const port=await freePort(),origin='http://127.0.0.1:'+port;
   const child=spawn(process.execPath,['server/index.js'],{
-    env:{...process.env,ALCA_HOST:'127.0.0.1',ALCA_PORT:String(port),ALCA_DB:database,ALCA_PUBLIC_URL:origin},
+    env:{...process.env,ALCA_HOST:'127.0.0.1',ALCA_PORT:String(port),ALCA_DB:database,ALCA_PUBLIC_URL:origin,
+      ...(smokeRecovery?{ALCA_RECOVERY_BATCH:'24'}:{})},
     stdio:['ignore','ignore','inherit']
   });
   const closed=once(child,'exit');
@@ -66,20 +71,20 @@ test('o servidor Node conclui 12 h offline com progresso e pausa entre lotes', {
     let ready=false;
     const startup=performance.now()+15000;
     while(performance.now()<startup&&child.exitCode===null&&child.signalCode===null){
-      const health=await fetch(origin+'/api/health',{signal:AbortSignal.timeout(1500)}).catch(()=>null);
+      const health=await fetch(origin+'/api/health',{signal:AbortSignal.timeout(1500),headers:{Connection:'close'}}).catch(()=>null);
       if(health?.ok){await health.json();ready=true;break;}
       await delay(100);
     }
     assert.ok(ready,'o servidor temporário não respondeu no /api/health');
     async function post(path,body,token){
       const response=await fetch(origin+path,{method:'POST',signal:AbortSignal.timeout(10000),
-        headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},body:JSON.stringify(body)});
+        headers:{'Content-Type':'application/json',Connection:'close',...(token?{Authorization:'Bearer '+token}:{})},body:JSON.stringify(body)});
       const data=await response.json();
       assert.ok(response.ok,path+' retornou HTTP '+response.status+': '+(data.code??data.error??''));
       return data;
     }
     const {token,player}=await post('/api/community/account',{name:'Volta Offline'});
-    rewind(database,player.id,12*HOUR);
+    rewind(database,player.id,recoveryMinutes*60000);
     // O orçamento do servidor é medido em milissegundos. Máquinas com menos CPU
     // podem precisar de mais lotes, desde que cada lote encaminhe a recuperação.
     const deadline=performance.now()+180000;
@@ -96,9 +101,11 @@ test('o servidor Node conclui 12 h offline com progresso e pausa entre lotes', {
       assert.ok(encounters<=AFK_ENCOUNTER_LIMIT,'recuperação excedeu o teto AFK');
       await delay(data.retryIn);
     }
-    assert.ok(encounters>1000&&encounters<=AFK_ENCOUNTER_LIMIT,`processados ${encounters} encontros`);
+    if(smokeRecovery)assert.ok(requests>1,'o teste da EC2 precisa atravessar um checkpoint');
+    assert.ok(encounters>(smokeRecovery?30:1000)&&encounters<=AFK_ENCOUNTER_LIMIT,`processados ${encounters} encontros`);
   }finally{
     t.diagnostic(`Recuperação: ${requests} requisições, ${encounters} encontros, ${Math.round(performance.now()-started)} ms`);
+    if(child.exitCode!==null||child.signalCode!==null)t.diagnostic('Servidor temporário encerrou antes da limpeza: '+JSON.stringify({code:child.exitCode,signal:child.signalCode}));
     child.kill();
     const stop=setTimeout(()=>child.kill('SIGKILL'),3000).unref();
     try{await closed;}finally{clearTimeout(stop);}
