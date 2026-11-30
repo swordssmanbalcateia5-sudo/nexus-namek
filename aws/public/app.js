@@ -1676,6 +1676,16 @@ document.addEventListener('change',event=>{
 });
 
 function enemyPortrait(sprite,name){return `<span class="enemy-portrait"><img src="${spriteURL(sprite)}" alt="${name}"></span>`;}
+// No celular a barra de abas rola na horizontal; mantém a aba atual visível quando ela muda.
+let revealedTab=null;
+function revealActiveTab(){
+  if(revealedTab===tab)return;
+  const button=document.querySelector('.tabs [aria-current="page"]'),nav=button?.parentElement;
+  if(!nav||nav.scrollWidth<=nav.clientWidth)return;
+  revealedTab=tab;
+  const box=nav.getBoundingClientRect(),own=button.getBoundingClientRect();
+  nav.scrollTo({left:nav.scrollLeft+own.left-box.left-(nav.clientWidth-own.width)/2,behavior:'smooth'});
+}
 function renderPanel(){
   document.documentElement.classList.toggle('connecting-account',Boolean(connecting()));
   if(connecting())return;
@@ -1691,6 +1701,7 @@ function renderPanel(){
   document.querySelectorAll('[data-tab]').forEach(b=>{
     if(b.dataset.tab===tab)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');
   });
+  revealActiveTab();
   if(rarityTabs.includes(tab))void refreshSingularDiscovery();
   const panel=$('#panel');
   const social=tab==='comunidade';
