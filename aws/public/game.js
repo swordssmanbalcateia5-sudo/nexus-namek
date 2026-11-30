@@ -1193,19 +1193,33 @@ function shareExperience(state,battle,xp){
 
 const legacyTraitOdds={"Concentração Total": 4, "Reforço Amaldiçoado": 5, "Haki do Armamento": 10, "Ten": 10, "Kaidō": 20, "Shunpo": 20, "Modo Sábio": 25, "Respiração do Trovão": 25, "Haki do Rei": 50, "Instinto Superior": 100, "Restrição Celestial": 125, "Haki da Observação": 125, "Zenkai": 200, "Full Counter": 250, "The World": 500, "Voto de Nen": 1000, "Made in Heaven": 2000};
 
+// Peças de coleção: capturas cuja chance registrada (o "1 em N" da ficha) é igual ou mais rara que o
+// limite escolhido, como uma Mítica Shiny com uma trait rara. Valem para o Auto-sell, a venda por
+// raridade e a venda em lote. 0 desliga.
+export const COLLECTOR_LIMITS=[0,10000,100000,1000000];
+const COLLECTOR_DEFAULT=100000;
+
 export function saleSettings(saved){
-  // Novo sistema simplificado de Auto-Sell, com retrocompatibilidade para saves antigos.
+  // Auto-Sell simplificado, com retrocompatibilidade para saves antigos.
   const list=value=>Array.isArray(value)?value:[];
   const tiers=[...new Set(list(saved?.tiers).map(Number).filter(i=>Number.isInteger(i)&&i>=1&&i<=TIERS.length))].sort((a,b)=>a-b);
   const keepCharacters=[...new Set(list(saved?.keepCharacters).filter(id=>Object.hasOwn(CHARACTERS,id)))];
+  // Saves anteriores guardavam keepFirstNormal e shinyRule ('all' | 'first' | 'none'). Agora são duas
+  // proteções: a 1ª cópia de cada personagem (normal e Shiny contam separadas) e todos os Shinies.
+  // Na conversão, a leitura escolhe sempre a opção que protege mais.
   const shinyRule=['all','first','none'].includes(saved?.shinyRule)?saved.shinyRule:'all';
-  const keepFirstNormal=saved?.keepFirstNormal!==false;
+  const keepFirst=typeof saved?.keepFirst==='boolean'?saved.keepFirst:saved?.keepFirstNormal!==false||shinyRule==='first';
+  const keepShiny=typeof saved?.keepShiny==='boolean'?saved.keepShiny:shinyRule==='all';
   const rawMin=Number(saved?.minTraitTier);
   const minTraitTier=Number.isInteger(rawMin)&&rawMin>=1&&rawMin<=9?rawMin:1;
+  const collectorOdds=COLLECTOR_LIMITS.includes(saved?.collectorOdds)?saved.collectorOdds:COLLECTOR_DEFAULT;
   const old=saved?.legacy??(saved?.characters||saved?.traitRules?saved:null);
-  const settings={enabled:saved?.enabled===true,tiers,keepFirstNormal,shinyRule,minTraitTier,keepCharacters};
+  const settings={enabled:saved?.enabled===true,tiers,keepFirst,keepShiny,minTraitTier,collectorOdds,keepCharacters};
   if(old)settings.legacy={characters:list(old.characters),traitRules:old.traitRules??{}};
   return settings;
+}
+export function isCollectorPiece(unit,limit){
+  return limit>0&&Number.isFinite(unit?.odds)&&unit.odds>=limit;
 }
 
 export function describeAutoSell(saved){
@@ -1214,10 +1228,10 @@ export function describeAutoSell(saved){
   if(!s.tiers.length)return 'Ligada, mas nenhuma raridade selecionada para venda.';
   const tierNames=s.tiers.map(i=>TIERS[i-1]).join(', ');
   const prot=[];
-  if(s.keepFirstNormal)prot.push('1ª cópia normal de cada personagem');
-  if(s.shinyRule==='all')prot.push('todos os Shinies');
-  else if(s.shinyRule==='first')prot.push('1º Shiny de cada personagem');
+  if(s.keepFirst)prot.push('a 1ª cópia de cada personagem');
+  if(s.keepShiny)prot.push('todos os Shinies');
   if(s.minTraitTier<=8)prot.push(s.minTraitTier===1?'qualquer Trait':`Traits ${TIERS[s.minTraitTier-1]}+`);
+  if(s.collectorOdds)prot.push(`peças de coleção (1 em ${s.collectorOdds.toLocaleString('pt-BR')} ou mais raras)`);
   if(s.keepCharacters.length)prot.push(`${s.keepCharacters.length} personagem(ns) VIP`);
   return `Vende automaticamente: ${tierNames}.`+(prot.length?` Mantém sempre: ${prot.join(', ')}.`:' Sem proteções ativas.');
 }
@@ -1226,7 +1240,7 @@ function traitTierOf(t){return t?.tier??(TIERS.indexOf(t?.rarity)+1);}
 
 function saleMatches(saved,unit,collection){
   const s=saleSettings(saved);
-  if(!s.enabled)return false;
+  if(!s.enabled||isCollectorPiece(unit,s.collectorOdds))return false;
   const tier=CHARACTERS[unit.id].tier;
   if(s.legacy){
     if(!s.tiers.includes(tier)&&!s.legacy.characters.includes(unit.id))return false;
@@ -1236,15 +1250,12 @@ function saleMatches(saved,unit,collection){
     const odds=legacyTraitOdds[unit.trait];
     return !!(odds&&rule&&(odds<rule.below||rule.names?.includes(unit.trait)));
   }
-  if(!s.tiers.includes(tier))return false;
-  if(s.keepCharacters.includes(unit.id))return false;
-  if(unit.shiny){
-    if(s.shinyRule==='all')return false;
-    if(s.shinyRule==='first'&&!collection.some(c=>c.id===unit.id&&c.shiny))return false;
-  }else if(s.keepFirstNormal&&!collection.some(c=>c.id===unit.id&&!c.shiny)){
-    return false;
-  }
-  const names=slotTraits(unit);
+  if(!s.tiers.includes(tier)||s.keepCharacters.includes(unit.id))return false;
+  if(unit.shiny&&s.keepShiny)return false;
+  // A 1ª cópia vale por variante: o 1º Shiny fica mesmo quando os Shinies não estão protegidos.
+  // Antes, com "não proteger Shinies", o 1º Shiny era vendido mesmo sem nenhuma cópia do personagem.
+  if(s.keepFirst&&!collection.some(c=>c.id===unit.id&&!!c.shiny===!!unit.shiny))return false;
+  const names=allTraits(unit);
   if(names.length&&s.minTraitTier<=8){
     const highestTraitTier=Math.max(...names.map(n=>traitTierOf(TRAITS.find(t=>t.name===n))));
     if(highestTraitTier>=s.minTraitTier)return false;
@@ -1842,9 +1853,15 @@ function toggleLock(state, uid, locked){
   if(locked)unit.locked=true;else delete unit.locked;
   return true;
 }
+// Titulares e cópias salvas em presets (como a defesa da Arena) nunca entram nas vendas em massa.
+function guardedUids(state){
+  const guarded=new Set(state.team);
+  for(const preset of Object.values(state.presets??{}))for(const uid of Array.isArray(preset?.team)?preset.team:[])guarded.add(uid);
+  return guarded;
+}
 export function duplicateSellCandidates(state,{includeCommonTraits=false}={}){
-  const teamSet=new Set(state.team);
-  const traitOdds=new Map(TRAITS.map(t=>[t.name,t.odds]));
+  const guarded=guardedUids(state);
+  const collector=saleSettings(state.autoSell).collectorOdds;
   const groups=new Map();
   for(const u of state.collection){
     const key=`${u.id}:${u.shiny?1:0}`;
@@ -1858,9 +1875,11 @@ export function duplicateSellCandidates(state,{includeCommonTraits=false}={}){
       return projectedPower(b)-projectedPower(a)||b.xp-a.xp||a.serial-b.serial;
     });
     for(const u of sorted.slice(1)){
-      if(teamSet.has(u.uid)||u.locked||u.shiny)continue;
+      // Antes só titulares, trancadas e Shinies ficavam de fora: o lote vendia cópias despertadas (★),
+      // cópias salvas em presets e peças de coleção.
+      if(guarded.has(u.uid)||u.locked||u.shiny||(u.stars??0)>0||isCollectorPiece(u,collector))continue;
       const names=allTraits(u);
-      if(names.length&&(!includeCommonTraits||names.length>1||(traitOdds.get(names[0])??Infinity)>25))continue;
+      if(names.length&&(!includeCommonTraits||names.length>1||traitTierOf(TRAITS.find(t=>t.name===names[0]))>2))continue;
       candidates.push(u);
     }
   }
@@ -1874,16 +1893,40 @@ export function raritySaleSettings(input={}){
   const minTraitTier=Number.isInteger(input.minTraitTier)&&input.minTraitTier>=1&&input.minTraitTier<=TIERS.length+1?input.minTraitTier:1;
   return {tiers,keepBest:input.keepBest!==false,keepShiny:input.keepShiny!==false,minTraitTier};
 }
+// Recrutas chegam com uid catch-N (campanha) ou expedition-N (Expedição). A prévia guarda o maior número
+// de cada origem que o jogador viu, e a venda ignora o que chegou depois. Antes o limite era state.index,
+// que já aponta para a luta em andamento: o recruta dela entrava na conta do servidor e a venda falhava.
+// As capturas da Expedição nem tinham limite.
+function arrival(uid){
+  const match=/^(catch|expedition)-(\d+)$/.exec(uid);
+  return match?{source:match[1],number:Number(match[2])}:null;
+}
+export function saleHorizon(state){
+  let upTo=0,expeditionUpTo=0;
+  for(const unit of state.collection){
+    const seen=arrival(unit.uid);
+    if(seen?.source==='catch')upTo=Math.max(upTo,seen.number);
+    else if(seen)expeditionUpTo=Math.max(expeditionUpTo,seen.number);
+  }
+  return {upTo,expeditionUpTo};
+}
 export function raritySellCandidates(state,input={},upTo=Infinity){
   const rules=raritySaleSettings(input);
   if(!rules.tiers.length)return [];
   const tiers=new Set(rules.tiers);
-  const guarded=new Set(state.team);
-  for(const preset of Object.values(state.presets??{}))for(const uid of Array.isArray(preset?.team)?preset.team:[])guarded.add(uid);
+  const guarded=guardedUids(state);
+  const collector=saleSettings(state.autoSell).collectorOdds;
+  const expeditionUpTo=Number.isInteger(input.expeditionUpTo)?input.expeditionUpTo:Infinity;
+  // A melhor cópia também é escolhida só entre o que o jogador viu: um recruta melhor que chegue depois
+  // não pode trocar a cópia protegida e mudar a lista confirmada.
+  const seen=state.collection.filter(unit=>{
+    const came=arrival(unit.uid);
+    return !came||came.number<=(came.source==='catch'?upTo:expeditionUpTo);
+  });
   const best=new Set();
   if(rules.keepBest){
     const top=new Map();
-    for(const unit of state.collection){
+    for(const unit of seen){
       const key=unit.id+(unit.shiny?':shiny':'');
       const held=top.get(key);
       // Mesmo critério da venda de duplicatas: maior força no nível máximo, depois mais XP, depois o menor serial.
@@ -1891,12 +1934,10 @@ export function raritySellCandidates(state,input={},upTo=Infinity){
     }
     for(const unit of top.values())best.add(unit.uid);
   }
-  return state.collection.filter(unit=>{
+  return seen.filter(unit=>{
     const card=CHARACTERS[unit.id];
     if(!card||!tiers.has(card.tier))return false;
-    const caught=/^catch-(\d+)$/.exec(unit.uid);
-    if(caught&&Number(caught[1])>upTo)return false;
-    if(guarded.has(unit.uid)||unit.locked||(unit.stars??0)>0||best.has(unit.uid))return false;
+    if(guarded.has(unit.uid)||unit.locked||(unit.stars??0)>0||best.has(unit.uid)||isCollectorPiece(unit,collector))return false;
     if(rules.keepShiny&&unit.shiny)return false;
     const traitTier=Math.max(0,...allTraits(unit).map(name=>traitTierOf(TRAITS.find(t=>t.name===name))));
     return traitTier<rules.minTraitTier;
@@ -2073,7 +2114,8 @@ export function applyGameAction(state,action,now,confirmedSale=null){
     }
     case 'sellRarity': {
       // A lista é refeita aqui; só vende se bater com o que o jogador viu (quantidade e ouro).
-      if(!Number.isInteger(action.upTo)||!Number.isInteger(action.expectedCount)||!Number.isInteger(action.expectedGold))return false;
+      if(!Number.isInteger(action.upTo)||!Number.isInteger(action.expectedCount)||!Number.isInteger(action.expectedGold)
+        ||action.expeditionUpTo!==undefined&&!Number.isInteger(action.expeditionUpTo))return false;
       const units=raritySellCandidates(state,action,action.upTo);
       if(!units.length||raritySaleSnapshot(units)!==confirmedSale||units.length!==action.expectedCount||raritySaleValue(units).gold!==action.expectedGold)return false;
       if(units.length>=state.collection.length)return false;
@@ -2124,8 +2166,14 @@ export function applyGameAction(state,action,now,confirmedSale=null){
         const has=settings.tiers.includes(action.toggleTier);
         settings.tiers=has?settings.tiers.filter(t=>t!==action.toggleTier):[...settings.tiers,action.toggleTier].sort((a,b)=>a-b);
       }
-      if(typeof action.keepFirstNormal==='boolean')settings.keepFirstNormal=action.keepFirstNormal;
-      if(['all','first','none'].includes(action.shinyRule))settings.shinyRule=action.shinyRule;
+      if(typeof action.keepFirst==='boolean')settings.keepFirst=action.keepFirst;
+      if(typeof action.keepShiny==='boolean')settings.keepShiny=action.keepShiny;
+      if(typeof action.keepFirstNormal==='boolean')settings.keepFirst=action.keepFirstNormal;
+      if(['all','first','none'].includes(action.shinyRule)){
+        settings.keepShiny=action.shinyRule==='all';
+        if(action.shinyRule==='first')settings.keepFirst=true;
+      }
+      if(COLLECTOR_LIMITS.includes(action.collectorOdds))settings.collectorOdds=action.collectorOdds;
       if(Number.isInteger(action.minTraitTier)&&action.minTraitTier>=1&&action.minTraitTier<=9)settings.minTraitTier=action.minTraitTier;
       if(typeof action.keepChar==='string'&&Object.hasOwn(CHARACTERS,action.keepChar)){
         const add=action.keep!==false;

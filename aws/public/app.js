@@ -10,7 +10,7 @@ import {unitLabel} from './unit-label.js';
 import * as rebalanceDuel from './duel-v5.js';
 import {affinity} from "./engine.js";
 import {ARENA_SHOP,GOLD_SHOP,weeklyCycle,arenaLeague} from './community-rules.js';
-import {raritySellCandidates,raritySaleSnapshot,raritySaleValue,MAX_LEVEL,MAX_STARS,TRAIT_PITY_LIMIT,PRESET_SLOTS,PRESET_LABELS,RAID_MILESTONES,raidClaims,WEEKLY_TOWER_FLOORS,awakenCost,dexMastery,towerAffix,weeklyTowerToday,weeklyTowerEnemies,goldShopPrice,autoFormation,dexSummary,duplicateSellCandidates,loadoutChance,slotTraits,protectedRerollTraits,raidToday,towerEnemies,saleSettings,describeAutoSell,canSellUnit,formationCost,leaderApplies,RECOVERY_MS,SALE_PRICES,readyAt,formationSlots,spriteFor,recruitRates,formationPower,projectedPower,unitPower,WORLDS,worldOf,levelCap,CHARACTERS,COLORS,SKILL_EFFECTS,TIERS,TRAITS,UPGRADES,AWAY_THRESHOLD,AFK_ENCOUNTER_LIMIT,advanceWithPresence,advance,applyGameAction,fighter,fresh,levelAt,maxLevel,readyForBoss,upgradeLevel,waitFor,xpProgress} from './game.js';
+import {raritySellCandidates,raritySaleSnapshot,raritySaleValue,saleHorizon,COLLECTOR_LIMITS,MAX_LEVEL,MAX_STARS,TRAIT_PITY_LIMIT,PRESET_SLOTS,PRESET_LABELS,RAID_MILESTONES,raidClaims,WEEKLY_TOWER_FLOORS,awakenCost,dexMastery,towerAffix,weeklyTowerToday,weeklyTowerEnemies,goldShopPrice,autoFormation,dexSummary,duplicateSellCandidates,loadoutChance,slotTraits,protectedRerollTraits,raidToday,towerEnemies,saleSettings,describeAutoSell,canSellUnit,formationCost,leaderApplies,RECOVERY_MS,SALE_PRICES,readyAt,formationSlots,spriteFor,recruitRates,formationPower,projectedPower,unitPower,WORLDS,worldOf,levelCap,CHARACTERS,COLORS,SKILL_EFFECTS,TIERS,TRAITS,UPGRADES,AWAY_THRESHOLD,AFK_ENCOUNTER_LIMIT,advanceWithPresence,advance,applyGameAction,fighter,fresh,levelAt,maxLevel,readyForBoss,upgradeLevel,waitFor,xpProgress} from './game.js';
 import * as previousDuel from './duel-v2.js';
 import * as build57Duel from './duel-v4.js';
 import * as frozenDuel from './duel-v3.js';
@@ -838,8 +838,10 @@ function updateRaritySale(){
     :`Vender ${int.format(units.length)} ${units.length===1?'cópia':'cópias'} · +${int.format(gold)} ouro${essence?` · +${essence} ${essence===1?'Essência':'Essências'}`:''}`;
 }
 async function sellRarity(){
-  const upTo=state.index;
-  const units=raritySellCandidates(state,raritySale,upTo);
+  // Só o que já está na coleção: o recruta da luta em andamento e as capturas da Expedição que chegarem
+  // durante a confirmação ficam fora da venda.
+  const {upTo,expeditionUpTo}=saleHorizon(state);
+  const units=raritySellCandidates(state,{...raritySale,expeditionUpTo},upTo);
   if(!units.length){note('Nenhuma cópia para vender com essas regras.');return;}
   const {gold,essence}=raritySaleValue(units);
   const counts=new Map();
@@ -856,7 +858,7 @@ async function sellRarity(){
     expectedSale=Array.from(new Uint8Array(digest),byte=>byte.toString(16).padStart(2,'0')).join('');
   }
   if(generation!==community?.generation())return;
-  const ok=await transaction({type:'sellRarity',...rules,upTo,expectedCount:units.length,expectedGold:gold,expectedSale},false,snapshot);
+  const ok=await transaction({type:'sellRarity',...rules,upTo,expeditionUpTo,expectedCount:units.length,expectedGold:gold,expectedSale},false,snapshot);
   note(ok?'Vendidas '+int.format(units.length)+' cópias · +'+int.format(gold)+' ouro.':'A coleção mudou durante a venda. Confira os números e tente de novo.');
   updateRaritySale();
 }
@@ -915,13 +917,15 @@ function renderDex(panel){
 async function reviewBatch(){
   const units=duplicateSellCandidates(state,{includeCommonTraits:bulkCommon}).slice(0,200);
   if(!units.length){note('Nenhuma duplicata disponível para este lote.');return;}
-  const gold=units.reduce((sum,u)=>sum+SALE_PRICES[CHARACTERS[u.id].tier-1],0);
+  // O lote também rende Essência nas cópias Míticas ou melhores; antes a confirmação só mostrava o ouro.
+  const {gold,essence}=raritySaleValue(units);
+  const reward=int.format(gold)+' ouro'+(essence?' e '+essence+' Essência(s)':'');
   const counts=new Map();
   for(const u of units)counts.set(u.id,(counts.get(u.id)??0)+1);
   const summary=[...counts].map(([id,n])=>CHARACTERS[id].name+' ×'+n).join(', ');
-  if(!confirm('Vender '+units.length+' cópia(s) por '+int.format(gold)+' ouro?\n\n'+summary))return;
+  if(!confirm('Vender '+units.length+' cópia(s) por '+reward+'?\n\n'+summary+'\n\nA venda não pode ser desfeita.'))return;
   const ok=await transaction({type:'sellBatch',uids:units.map(u=>u.uid),includeCommonTraits:bulkCommon});
-  note(ok?'Lote vendido · +'+int.format(gold)+' ouro.':'O lote mudou. Revise as duplicatas novamente.');
+  note(ok?'Lote vendido · +'+reward+'.':'O lote mudou. Revise as duplicatas novamente.');
 }
 function unitSummary(unit){
   const c=CHARACTERS[unit.id];
@@ -1074,47 +1078,35 @@ function renderSettings(panel){
         <label class="autosell-master"><input type="checkbox" id="autosell-enabled"> <strong>Ativar venda automática de novos recrutas</strong></label>
         <div class="autosell-summary" id="sale-status" role="status"></div>
         <div class="autosell-section">
-          <span class="autosell-label">Atalhos rápidos</span>
-          <div class="autosell-presets">
-            <button type="button" class="ghost" data-autosell-preset="1">Só Comuns</button>
-            <button type="button" class="ghost" data-autosell-preset="1,2">Até Incomuns</button>
-            <button type="button" class="ghost" data-autosell-preset="1,2,3">Até Raras</button>
-            <button type="button" class="ghost" data-autosell-preset="1,2,3,4">Até Épicas</button>
-            <button type="button" class="ghost" data-autosell-preset="">Limpar</button>
-          </div>
-        </div>
-        <div class="autosell-section">
-          <span class="autosell-label">1. Quais raridades vender automaticamente?</span>
+          <span class="autosell-label">1. Vender estas raridades</span>
           <div class="tier-pills">${rarities.map((name,i)=>`<button type="button" class="tier-pill" data-autosell-tier="${i+1}" aria-pressed="false"><strong>${name}</strong><small>${int.format(SALE_PRICES[i])} ouro${i>=4?` + ${i-3} Ess.`:''}</small></button>`).join('')}</div>
         </div>
         <div class="autosell-section">
-          <span class="autosell-label">2. Proteções (nunca vender)</span>
-          <label><input type="checkbox" id="autosell-first-normal"> Sempre manter a 1ª cópia normal de cada personagem</label>
+          <span class="autosell-label">2. Nunca vender</span>
+          <label><input type="checkbox" id="autosell-first"> A 1ª cópia de cada personagem (a normal e a Shiny contam separadas)</label>
+          <label><input type="checkbox" id="autosell-keep-shiny"> Todos os Shinies</label>
           <div class="autosell-grid">
-            <label>Proteção de Shinies
-              <select id="autosell-shiny">
-                <option value="all">Sempre manter todos os Shinies</option>
-                <option value="first">Manter apenas o 1º Shiny de cada personagem</option>
-                <option value="none">Não proteger Shinies (vender como normal)</option>
+            <label>Cópias com Trait
+              <select id="autosell-trait-tier">
+                <option value="1">Qualquer Trait</option>
+                <option value="2">Trait Incomum ou melhor</option>
+                <option value="3">Trait Rara ou melhor</option>
+                <option value="4">Trait Épica ou melhor</option>
+                <option value="5">Trait Mítica ou melhor</option>
+                <option value="6">Trait Divina ou melhor</option>
+                <option value="7">Trait Secreta ou melhor</option>
+                <option value="8">Só Trait Transcendente</option>
+                <option value="9">Não proteger por Trait</option>
               </select>
             </label>
-            <label>Proteção por Trait
-              <select id="autosell-trait-tier">
-                <option value="1">Manter qualquer Trait (Comum+)</option>
-                <option value="2">Manter Traits Incomum ou superior</option>
-                <option value="3">Manter Traits Rara ou superior</option>
-                <option value="4">Manter Traits Épica ou superior</option>
-                <option value="5">Manter Traits Mítica ou superior</option>
-                <option value="6">Manter Traits Divina ou superior</option>
-                <option value="7">Manter Traits Secreta ou superior</option>
-                <option value="8">Manter apenas Traits Transcendente</option>
-                <option value="9">Não proteger por Trait (vender mesmo com Trait)</option>
-              </select>
+            <label>Peças de coleção
+              <select id="autosell-collector">${COLLECTOR_LIMITS.map(limit=>`<option value="${limit}">${limit?`Mais raras que 1 em ${int.format(limit)}`:'Não proteger'}</option>`).join('')}</select>
             </label>
           </div>
+          <p class="caption">Peça de coleção é a cópia cuja chance de captura, o "1 em N" da ficha, é igual ou mais rara que o limite. Por exemplo, uma Mítica Shiny com Trait rara. Essa proteção vale também para a venda por raridade e para a venda em lote.</p>
         </div>
         <div class="autosell-section">
-          <span class="autosell-label">3. Lista VIP — Nunca vender estes personagens (ideal para Despertar ★1–★5)</span>
+          <span class="autosell-label">3. Lista VIP: nunca vender estes personagens (ideal para Despertar ★1–★5)</span>
           <div class="vip-picker">
             <select id="autosell-vip-select" aria-label="Escolher personagem VIP"><option value="">Escolher personagem para proteger…</option>${sortedChars.map(c=>`<option value="${c.id}">${c.name} (${TIERS[c.tier-1]})</option>`).join('')}</select>
             <button type="button" class="ghost" id="autosell-vip-add">Adicionar VIP</button>
@@ -1141,9 +1133,10 @@ function renderSettings(panel){
   setChecked($('#auto-routes'),!!state.autoRoutes);
   setChecked($('#autosell-enabled'),sale.enabled);
   setChecked($('#autosell-legacy-enabled'),sale.enabled);
-  setChecked($('#autosell-first-normal'),sale.keepFirstNormal);
-  const shinySel=$('#autosell-shiny');
-  if(shinySel)shinySel.value=pendingSettings.get(settingKey(shinySel))?.value??sale.shinyRule;
+  setChecked($('#autosell-first'),sale.keepFirst);
+  setChecked($('#autosell-keep-shiny'),sale.keepShiny);
+  const collectorSel=$('#autosell-collector');
+  if(collectorSel)collectorSel.value=String(pendingSettings.get(settingKey(collectorSel))?.value??sale.collectorOdds);
   const traitSel=$('#autosell-trait-tier');
   if(traitSel)traitSel.value=String(pendingSettings.get(settingKey(traitSel))?.value??sale.minTraitTier);
   for(const btn of panel.querySelectorAll('[data-autosell-tier]')){
@@ -1786,8 +1779,8 @@ function renderPanel(){
       const searchValue=colFilter.search.replace(/&/g,'&amp;').replace(/"/g,'&quot;');
       panel.innerHTML=`<article class="card"><div class="swap"><div><h2>Coleção</h2><p class="caption" id="collection-filtered-count"></p></div><label>Vaga de destino <select id="swap-target">${slotOptions}</select></label></div>
     <div class="collection-filters" data-rarity-count="${rarities.length}"><label class="search-field"><span>Buscar</span><input type="search" id="col-search" placeholder="Nome, universo ou trait" value="${searchValue}"></label><select id="col-sort" aria-label="Ordenar coleção"><option value="potential" ${colFilter.sort==='potential'?'selected':''}>Maior força no Nv. ${MAX_LEVEL}</option><option value="power" ${colFilter.sort==='power'?'selected':''}>Maior força atual</option><option value="level" ${colFilter.sort==='level'?'selected':''}>Maior nível</option><option value="tier" ${colFilter.sort==='tier'?'selected':''}>Maior raridade</option><option value="recent" ${colFilter.sort==='recent'?'selected':''}>Mais recente</option></select><select id="col-role" aria-label="Filtrar por função"><option value="">Todas funções</option>${['Guardião','Combatente','Mágico','Suporte'].map(r=>`<option value="${r}" ${colFilter.role===r?'selected':''}>${r}</option>`).join('')}</select><select id="col-tier" aria-label="Filtrar por raridade"><option value="">Todas raridades</option>${rarities.map((t,i)=>`<option value="${i+1}" ${colFilter.tier===String(i+1)?'selected':''}>${t}</option>`).join('')}</select><label class="filter-check"><input type="checkbox" id="col-shiny" ${colFilter.shiny?'checked':''}> Shiny</label><label class="filter-check"><input type="checkbox" id="col-trait" ${colFilter.trait?'checked':''}> Com Trait</label></div>
-<section class="rarity-sale" id="rarity-sale" aria-labelledby="rarity-sale-title"><h3 id="rarity-sale-title">Venda por raridade</h3><div class="rarity-sale-tiers">${rarities.map((name,i)=>`<label class="rarity-sale-tier"><input type="checkbox" data-sale-tier="${i+1}" ${raritySale.tiers.includes(i+1)?'checked':''}> <span class="rar-name rarity-${i+1}">${name}</span> <small data-sale-count="${i+1}"></small></label>`).join('')}</div><div class="bulk-tools"><label><input type="checkbox" data-sale-opt="keepBest" ${raritySale.keepBest?'checked':''}> Manter a melhor cópia de cada personagem</label><label><input type="checkbox" data-sale-opt="keepShiny" ${raritySale.keepShiny?'checked':''}> Manter Shinies</label><label>Proteger traits <select id="sale-trait">${[[1,'Qualquer trait'],[3,'Rara ou melhor'],[4,'Épica ou melhor'],[5,'Mítica ou melhor'],[TIERS.length+1,'Não proteger']].map(([v,l])=>`<option value="${v}" ${raritySale.minTraitTier===v?'selected':''}>${l}</option>`).join('')}</select></label></div><p class="caption">Titulares, cópias trancadas, despertadas (★) e salvas em presets nunca entram na venda.</p><button class="primary" id="rarity-sell" disabled>Escolha as raridades</button></section>
-    <div class="bulk-tools"><label><input type="checkbox" id="col-locked" ${colFilter.locked?'checked':''}> Trancadas</label><label>Venda em lote <select id="bulk-mode"><option value="plain">Duplicatas sem trait</option><option value="common" ${bulkCommon?'selected':''}>Incluir trait Comum/Incomum</option></select></label><button class="ghost" id="bulk-sell">Revisar lote</button></div><p class="caption">A venda em lote considera toda a coleção, até 200 cópias por vez. A melhor cópia de cada personagem, os Shiny, os titulares e as cópias trancadas ficam protegidos.</p>
+<section class="rarity-sale" id="rarity-sale" aria-labelledby="rarity-sale-title"><h3 id="rarity-sale-title">Venda por raridade</h3><div class="rarity-sale-tiers">${rarities.map((name,i)=>`<label class="rarity-sale-tier"><input type="checkbox" data-sale-tier="${i+1}" ${raritySale.tiers.includes(i+1)?'checked':''}> <span class="rar-name rarity-${i+1}">${name}</span> <small data-sale-count="${i+1}"></small></label>`).join('')}</div><div class="bulk-tools"><label><input type="checkbox" data-sale-opt="keepBest" ${raritySale.keepBest?'checked':''}> Manter a melhor cópia de cada personagem</label><label><input type="checkbox" data-sale-opt="keepShiny" ${raritySale.keepShiny?'checked':''}> Manter Shinies</label><label>Proteger traits <select id="sale-trait">${[[1,'Qualquer trait'],[3,'Rara ou melhor'],[4,'Épica ou melhor'],[5,'Mítica ou melhor'],[TIERS.length+1,'Não proteger']].map(([v,l])=>`<option value="${v}" ${raritySale.minTraitTier===v?'selected':''}>${l}</option>`).join('')}</select></label></div><p class="caption">Titulares, cópias trancadas, despertadas (★), salvas em presets e peças de coleção nunca entram na venda.</p><button class="primary" id="rarity-sell" disabled>Escolha as raridades</button></section>
+    <div class="bulk-tools"><label><input type="checkbox" id="col-locked" ${colFilter.locked?'checked':''}> Trancadas</label><label>Venda em lote <select id="bulk-mode"><option value="plain">Duplicatas sem trait</option><option value="common" ${bulkCommon?'selected':''}>Incluir trait Comum/Incomum</option></select></label><button class="ghost" id="bulk-sell">Revisar lote</button></div><p class="caption">A venda em lote considera toda a coleção, até 200 cópias por vez. A melhor cópia de cada personagem, os Shiny, os titulares, as cópias trancadas, despertadas (★), salvas em presets e as peças de coleção ficam protegidos.</p>
     <div class="collection-grid" id="collection-list"></div></article>`;
     }
     const collection=panel.querySelector('.collection-filters')?.parentElement;
@@ -1990,11 +1983,6 @@ document.addEventListener('click',e=>{
     return;
   }
   if(b.dataset.primeReplay){void playPrime(b.dataset.primeReplay);return;}
-  if(b.dataset.autosellPreset!==undefined){
-    const tiers=b.dataset.autosellPreset?b.dataset.autosellPreset.split(',').map(Number):[];
-    void transaction({type:'autoSell',enabled:tiers.length>0,tiers});
-    return;
-  }
   if(b.dataset.autosellTier){
     void transaction({type:'autoSell',toggleTier:Number(b.dataset.autosellTier)});
     return;
@@ -2163,8 +2151,9 @@ document.addEventListener('change',e=>{const target=e.target;
   if(target.dataset.replace&&target.value)void transaction({type:'equip',uid:target.value,replaced:target.dataset.replace});
   if(target.id==='autosell-legacy-enabled')changeSetting(target,{type:'saleSetting',group:'enabled',checked:target.checked});
   if(target.id==='autosell-enabled')changeSetting(target,{type:'autoSell',enabled:target.checked});
-  if(target.id==='autosell-first-normal')changeSetting(target,{type:'autoSell',keepFirstNormal:target.checked});
-  if(target.id==='autosell-shiny')changeSetting(target,{type:'autoSell',shinyRule:target.value});
+  if(target.id==='autosell-first')changeSetting(target,{type:'autoSell',keepFirst:target.checked});
+  if(target.id==='autosell-keep-shiny')changeSetting(target,{type:'autoSell',keepShiny:target.checked});
+  if(target.id==='autosell-collector')changeSetting(target,{type:'autoSell',collectorOdds:Number(target.value)});
   if(target.id==='autosell-trait-tier')changeSetting(target,{type:'autoSell',minTraitTier:Number(target.value)});
   if(target.id==='auto-play')changeSetting(target,{type:target.checked?'resume':'pause'});
   if(target.id==='auto-routes')changeSetting(target,{type:'autoRoutes',enabled:target.checked});
