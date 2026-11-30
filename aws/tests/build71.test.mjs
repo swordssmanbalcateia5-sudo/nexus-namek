@@ -4,7 +4,7 @@ import {authoritative,hydrateTestCatalog} from './private-test-catalog.mjs';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {once} from 'node:events';
-import {cp,mkdir,mkdtemp,open,readFile,rm,symlink,writeFile} from 'node:fs/promises';
+import {cp,mkdir,mkdtemp,open,rm,symlink,writeFile} from 'node:fs/promises';
 import {request} from 'node:http';
 import {createServer} from 'node:net';
 import {tmpdir} from 'node:os';
@@ -32,7 +32,7 @@ function encounter(state,kind,won){
   return advance(state,battle.end).at(-1);
 }
 
-test('Prime fica fora do índice e só desbloqueia a cutscene após uma captura confirmada',()=>{
+test('Prime fica fora da contagem de maestria e só desbloqueia a cutscene após uma captura confirmada',()=>{
   const roll=(allowPrime=true)=>{
     const values=[0,.99999999,.40,.9,.9];
     return authoritative.game.rollRecruit(()=>values.shift(),.5,'Dragon Ball',36,0,0,allowPrime);
@@ -59,15 +59,32 @@ test('Prime fica fora do índice e só desbloqueia a cutscene após uma captura 
   assert.deepEqual(state.primeScenes[id],{uid:first.uid,seen:true});
 });
 
-test('os 14 avulsos e os três Prime têm artes, campo, banco e replay idêntico ao servidor',async()=>{
-  const {duelEngine}=authoritative;
-  const cards=Object.values(CHARACTERS).filter(c=>AVULSOS[c.kind]||primeKits[c.kind]);
-  assert.equal(cards.length,17);
-  for(const card of cards){
+const build71Cards=Object.values(CHARACTERS).filter(c=>AVULSOS[c.kind]||primeKits[c.kind]);
+const pngSignature=Buffer.from([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a]);
+
+test('o catálogo tem os 14 avulsos e os três Prime',()=>{
+  assert.equal(build71Cards.length,17);
+});
+
+function reportReplayStage(card,stage){
+  if(process.env.ALCA_DEPLOY_SMOKE==='1')
+    console.error(`[build71] ${card.id} · ${stage}`);
+}
+
+for(const card of build71Cards){
+  test(`${card.id}: artes, campo, banco e replay idêntico ao servidor`,async()=>{
+    const {duelEngine}=authoritative;
     const kit=(AVULSOS[card.kind]??primeKits[card.kind]);
     for(const shiny of [false,true]){
-      const art=await readFile(new URL((card.tier>=9?'../private/art/':'../public/art/')+spriteFor({id:card.id,shiny})+'.png',import.meta.url));
-      assert.equal(art.subarray(1,4).toString(),'PNG');
+      reportReplayStage(card,shiny?'arte shiny':'arte base');
+      const artPath=new URL((card.tier>=9?'../private/art/':'../public/art/')+spriteFor({id:card.id,shiny})+'.png',import.meta.url);
+      const art=await open(artPath,'r');
+      try{
+        const header=Buffer.alloc(pngSignature.length);
+        const {bytesRead}=await art.read(header,0,header.length,0);
+        assert.equal(bytesRead,header.length,artPath.pathname);
+        assert.deepEqual(header,pngSignature,artPath.pathname);
+      }finally{await art.close();}
     }
     for(const bench of [false,true]){
       const unit=fighter({id:card.id,uid:card.id,xp:0,shiny:true});
@@ -81,16 +98,22 @@ test('os 14 avulsos e os três Prime têm artes, campo, banco e replay idêntico
         m.sides[0].team[+bench].ready=0;
         return m;
       }
+      const position=bench?'banco':'campo';
+      reportReplayStage(card,position+' · simulação do servidor');
       const live=duelEngine.finishDuel(setup(duelEngine));
+      reportReplayStage(card,position+' · simulação do replay');
       const replay=finishDuel(setup({createDuel}));
       const name=(bench?kit.bench:kit.main).name;
       assert.ok(replay.skills.some(skill=>skill.name===name),card.id+' '+name);
       assert.deepEqual(replay.combat.log,live.combat.log,card.id);
       assert.equal(replay.result,live.result,card.id);
     }
-  }
+  });
+}
+
+test('as barragens respeitam alcance e dano por golpe',()=>{
   for(const [kind,kit] of Object.entries(AV_BARRAGES)){
-    const unit=fighter({id:cards.find(c=>c.kind===kind).id,uid:kind,xp:0});
+    const unit=fighter({id:build71Cards.find(c=>c.kind===kind).id,uid:kind,xp:0});
     const m=createDuel([unit],[dummy],3,42);
     m.sides[0].team[0].ready=Infinity;
     Object.assign(m.sides[0],{x:20,y:25,vx:0,vy:0});

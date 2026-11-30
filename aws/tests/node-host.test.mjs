@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {execFileSync,spawn} from 'node:child_process';
 import {once} from 'node:events';
-import {mkdtemp,rm,writeFile} from 'node:fs/promises';
+import {mkdtemp,readFile,rm,writeFile} from 'node:fs/promises';
 import {createServer} from 'node:net';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
@@ -35,7 +35,7 @@ async function start(database){
       const health=await fetch(origin+'/api/health').catch(()=>null);
       if(health){
         assert.equal(health.status,200);
-        assert.equal((await health.json()).build,'nexus-namek-87');
+        assert.equal((await health.json()).build,'nexus-namek-94');
         return {origin,stop};
       }
       await new Promise(resolve=>setTimeout(resolve,30));
@@ -55,8 +55,8 @@ test('Node serve o jogo e conserva a conta ao importar e reabrir um SQLite',asyn
     });
     const html=await (await fetch(server.origin)).text();
     assert.match(html,/<title>Alca RNG/);
-    assert.match(html,/name="nexus-build" content="nexus-namek-87"/);
-    assert.match(await (await fetch(server.origin+'/sw.js')).text(),/const CACHE = 'nexus-namek-87'/);
+    assert.match(html,/name="nexus-build" content="nexus-namek-94"/);
+    assert.match(await (await fetch(server.origin+'/sw.js')).text(),/const CACHE = 'nexus-namek-94'/);
     assert.equal((await fetch(server.origin+'/_worker.js')).status,404);
     assert.equal((await fetch(server.origin+'/art/ap-jotaro-over-heaven.png')).status,404);
     assert.equal((await fetch(server.origin+'/api/private-art/ap-jotaro-over-heaven')).status,404);
@@ -79,6 +79,9 @@ test('Node serve o jogo e conserva a conta ao importar e reabrir um SQLite',asyn
     const database=new DatabaseSync(initial);
     const legacy=JSON.parse(database.prepare('SELECT game FROM nexus_players WHERE id=?').get(player.id).game);
     Object.assign(legacy,{world:9,unlocked:9,completed:true,autoRoutes:false,running:false,paused:true,pending:null});
+    const prime={id:'prime_tenchi',uid:'expedition-33',xp:0,serial:1,shiny:false,odds:31578947,oddsBasis:'recruitable'};
+    legacy.collection.push(prime);
+    legacy.expedition={sequence:33,run:{recruits:[{floor:31,sequence:33,unit:prime}],replay:{recruit:prime}}};
     database.prepare('UPDATE nexus_players SET game=? WHERE id=?').run(JSON.stringify(legacy),player.id);
     database.exec('UPDATE nexus_schema_version SET version=4; INSERT INTO nexus_discoveries(tier) VALUES(9);');
     for(const [index,event] of ['INSERT','UPDATE OF game'].entries()){
@@ -99,15 +102,31 @@ test('Node serve o jogo e conserva a conta ao importar e reabrir um SQLite',asyn
     server=await start(target);
     const migrated=new DatabaseSync(target,{readOnly:true});
     try{
-      assert.equal(migrated.prepare('SELECT version FROM nexus_schema_version WHERE id=1').get().version,7);
+      assert.equal(migrated.prepare('SELECT version FROM nexus_schema_version WHERE id=1').get().version,10);
       assert.equal(migrated.prepare("SELECT count(*) AS total FROM sqlite_schema WHERE name IN ('nexus_issue_0','nexus_issue_1')").get().total,0);
       assert.equal(migrated.prepare('SELECT counts FROM nexus_serials WHERE id=1').get().counts,originalSerials);
     }finally{migrated.close();}
-    assert.deepEqual(await (await fetch(server.origin+'/api/discoveries')).json(),{singular:true});
+    assert.deepEqual(await (await fetch(server.origin+'/api/discoveries')).json(),{singular:true,prime:true,primeCards:[{id:prime.id,name:'Kami Tenchi',sprite:'ap-prime-tenchi'}]});
+    const rankings=await fetch(server.origin+'/api/community/rankings',{headers:{Authorization:'Bearer '+token}}).then(r=>r.json());
+    assert.deepEqual(rankings.rarity.filter(row=>row.prime),[{
+      prime:true,shiny:0,name:'Kami Tenchi',portrait:'ap-prime-tenchi',odds:prime.odds,oddsBasis:'recruitable',player:{id:player.id,name:player.name},
+    }]);
+    assert.doesNotMatch(JSON.stringify(rankings),/prime_zeno|prime_truth|ap-prime-(zeno|truth)/);
+    const showcase=await fetch(server.origin+'/api/community/profile',{headers:{Authorization:'Bearer '+token}}).then(r=>r.json());
+    assert.deepEqual(showcase.showcase.find(unit=>unit.prime),{
+      prime:true,shiny:0,name:'Kami Tenchi',portrait:'ap-prime-tenchi',odds:prime.odds,oddsBasis:'recruitable',
+    });
     const resumed=await post('/api/game',{visible:true,checkpoints:true},token);
     assert.equal(resumed.status,200);
     const resumedData=await resumed.json();
     assert.equal(resumedData.player.id,player.id);
+    assert.deepEqual(resumedData.state.primeScenes.prime_tenchi,{uid:prime.uid,seen:false});
+    const clipPath='/api/prime-video/prime_tenchi';
+    assert.equal((await fetch(server.origin+clipPath)).status,404);
+    const clip=await fetch(server.origin+clipPath,{headers:{Authorization:'Bearer '+token}});
+    assert.equal(clip.status,200);
+    assert.equal(clip.headers.get('content-type'),'video/mp4');
+    await clip.body.cancel();
     assert.deepEqual(resumedData.state.collection,legacy.collection);
     assert.equal(resumedData.state.gold,legacy.gold);
     assert.equal(resumedData.state.world,9);
@@ -115,6 +134,32 @@ test('Node serve o jogo e conserva a conta ao importar e reabrir um SQLite',asyn
     const travel=await post('/api/game',{visible:true,checkpoints:true,action:{type:'world',index:10}},token);
     assert.equal(travel.status,200);
     assert.equal((await travel.json()).state.world,10);
+    const sprites=['tenchi','truth','zeno'];
+    const captured=new DatabaseSync(target);
+    try{
+      const save=JSON.parse(captured.prepare('SELECT game FROM nexus_players WHERE id=?').get(player.id).game);
+      save.collection.push(...sprites.map(name=>({id:'prime_'+name,uid:'prime-'+name,xp:0,serial:2,shiny:true})));
+      captured.prepare('UPDATE nexus_players SET game=? WHERE id=?').run(JSON.stringify(save),player.id);
+    }finally{captured.close();}
+    const own=await (await post('/api/game',{checkpoints:true},token)).json();
+    for(const name of sprites){
+      const catalog=own.catalog.find(entry=>entry.card.id==='prime_'+name);
+      assert.equal(catalog.sprite,'ap-prime-'+name);
+      assert.equal(catalog.shiny,catalog.sprite+'-shiny');
+      for(const sprite of [catalog.sprite,catalog.shiny]){
+        assert.equal((await fetch(server.origin+'/art/'+sprite+'.png')).status,404);
+        const url=server.origin+'/api/private-art/'+sprite;
+        const anonymous=await fetch(url);
+        assert.equal(anonymous.status,sprite==='ap-prime-tenchi'?200:404);
+        await anonymous.body?.cancel();
+        const served=await fetch(url,{headers:{Authorization:'Bearer '+token}});
+        assert.equal(served.status,200,sprite);
+        assert.equal(served.headers.get('content-type'),'image/png');
+        assert.match(served.headers.get('cache-control'),/no-store/);
+        const bytes=await readFile(new URL('../private/art/'+sprite+'.png',import.meta.url));
+        assert.deepEqual(Buffer.from(await served.arrayBuffer()),bytes,sprite);
+      }
+    }
   }finally{if(server)await server.stop();await rm(dir,{recursive:true,force:true});}
 });
 
@@ -199,4 +244,27 @@ test('recuperação recusa cliente antigo sem gravar e atualiza o ranking só no
   assert.equal(row().play_ms,0);
   assert.ok(row().last_seen>before.last_seen);
   assert.ok(!JSON.parse(row().rare_units).some(unit=>unit.id==="dio-over-heaven"));
+});
+
+test('uma captura Prime salva sem chance aparece nos Destaques só do dono e na Comunidade',async t=>{
+  const db=openDatabase(':memory:');
+  t.after(()=>db.close());
+  const call=(path,token,data)=>worker.fetch(new Request('https://alca.test'+path,{
+    method:data?'POST':'GET',
+    headers:{...(token?{Authorization:'Bearer '+token}:{}),...(data?{'Content-Type':'application/json'}:{})},
+    body:data?JSON.stringify(data):undefined,
+  }),{NEXUS_DB:db});
+  const owner=await (await call('/api/community/account',null,{name:'Dono do Prime'})).json();
+  const other=await (await call('/api/community/account',null,{name:'Outro Jogador'})).json();
+  db.prepare('INSERT INTO nexus_prime_reveals(player,uid,character,shiny) VALUES(?,?,?,?)')
+    .bind(owner.player.id,'legacy-capture','prime_tenchi',0).run();
+  const expected={prime:true,shiny:0,name:'Kami Tenchi',portrait:'ap-prime-tenchi'};
+  const ownerProfile=await (await call('/api/community/profile',owner.token)).json();
+  assert.deepEqual(ownerProfile.showcase.find(unit=>unit.prime),expected);
+  const otherProfile=await (await call('/api/community/profile',other.token)).json();
+  assert.equal(otherProfile.showcase.some(unit=>unit.prime),false);
+  const rankings=await (await call('/api/community/rankings',other.token)).json();
+  assert.deepEqual(rankings.rarity.find(unit=>unit.prime),{
+    ...expected,player:{id:owner.player.id,name:owner.player.name},
+  });
 });

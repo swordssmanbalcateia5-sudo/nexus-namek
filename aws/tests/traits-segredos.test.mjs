@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import test from 'node:test';
+import vm from 'node:vm';
 import worker,{authorizePrivateArt} from '../public/_worker.js';
 import {applyGameAction,fresh,protectedRerollTraits} from '../public/game.js';
 import {openDatabase} from '../server/sqlite.js';
@@ -57,4 +58,149 @@ test('catálogo autoritativo e imagens privadas exigem captura e isolam as varia
   assert(!JSON.stringify(outsider).includes(id));
   const probe=await req('/api/community/profile/'+account.player.id,peer.token);
   assert(!JSON.stringify(probe).includes(id));
+});
+
+
+test('a arte privada que volta a carregar substitui o retrato de um resumo já aberto',async()=>{
+  const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8');
+  const code=app.slice(app.indexOf('const hiddenCards='),app.indexOf('const note ='));
+  const sprite='ap-singular-test',id='singular_test';
+  const image={src:'art/fighter.png',dataset:{privatePortrait:sprite}};
+  let attempts=0;
+  const runtime=vm.createContext({
+    CHARACTERS:{},SKILL_EFFECTS:{},collectedSingularKits:{},collectedPrimeKits:{},secretEffectURLs:new Map(),PRIME_TIER:10,
+    URL:{createObjectURL:()=> 'blob:tenchi'},esc:value=>value,
+    document:{querySelectorAll:()=>[image]},
+    community:{generation:()=>1,secretArt:async()=>{
+      if(++attempts===1)throw Error('arte temporariamente indisponível');
+      return new Blob(['png'],{type:'image/png'});
+    }},
+    catalog:[{card:{id,kind:id,tier:9,sprite},sprite,shiny:null}],sprite,
+  });
+  vm.runInContext(code,runtime);
+  const evaluate=code=>vm.runInContext(code,runtime);
+  assert.equal(await evaluate('syncSecretCatalog(catalog)'),false);
+  assert.match(evaluate('img(sprite)'),/data-private-portrait="ap-singular-test"/);
+  assert.equal(image.src,'art/fighter.png');
+  assert.equal(await evaluate('syncSecretCatalog(catalog)'),true);
+  assert.equal(image.src,'blob:tenchi');
+  assert.equal(image.dataset.privatePortrait,undefined);
+  assert.doesNotMatch(evaluate('img(sprite)'),/data-private-portrait/);
+  assert.equal(await evaluate('syncSecretCatalog(catalog)'),false);
+  assert.equal(attempts,2);
+});
+
+test('Índice mostra sprites Prime só para o dono e usa silhuetas nos espaços restantes',async()=>{
+  const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8');
+  const code=app.slice(app.indexOf('function renderPrimeDex('),app.indexOf('function renderDex('));
+  const runtime=vm.createContext({
+    PRIME_TIER:10,primeKnown:false,publicPrimes:[],esc:value=>value,state:{collection:[]},indexUids:[],
+    CHARACTERS:{prime_tenchi:{tier:10}},
+    img:sprite=>'<img src="'+sprite+'">',spriteFor:unit=>'ap-prime-tenchi',
+    unitLabel:unit=>'Kami Tenchi',
+  });
+  vm.runInContext(code,runtime);
+  const evaluate=code=>vm.runInContext(code,runtime);
+  assert.equal(evaluate('renderPrimeDex(indexUids)'),'');
+  evaluate('primeKnown=true');
+  const revealed=evaluate('renderPrimeDex(indexUids)');
+  assert.match(revealed,/>Prime <small>0\/3<\/small>/);
+  assert.doesNotMatch(revealed,/Kami Tenchi|ap-prime/);
+  evaluate('publicPrimes=[{id:"prime_tenchi",name:"Kami Tenchi",sprite:"ap-prime-tenchi"}]');
+  assert.equal((evaluate('renderPrimeDex(indexUids)').match(/class="silhouette"/g)??[]).length,3);
+  assert.doesNotMatch(evaluate('renderPrimeDex(indexUids)'),/Kami Tenchi|ap-prime/);
+  evaluate('state.collection.push({id:"prime_tenchi",uid:"own"},{id:"prime_tenchi",uid:"copy"})');
+  assert.match(evaluate('renderPrimeDex(indexUids)'),/<img src="ap-prime-tenchi">.*Kami Tenchi.*2 na coleção/);
+  assert.equal((evaluate('renderPrimeDex([])').match(/class="silhouette"/g)??[]).length,2);
+  assert.equal(runtime.indexUids.join(','),'own');
+});
+
+test('cutscene pendente abre após captura e pode ser retomada após falha',async()=>{
+  const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8');
+  const playback=app.slice(app.indexOf('const primeDialog='),app.indexOf("document.addEventListener('change',event=>",app.indexOf('const primeDialog=')));
+  const queue=app.slice(app.indexOf('function queuePrime(){'),app.indexOf("$('#away-dialog').addEventListener('cancel'"));
+  const videoHandlers=new Map(), elements=new Map(), actions=[];
+  const element=selector=>{
+    if(!elements.has(selector))elements.set(selector,{open:false,hidden:true,
+      showModal(){this.open=true;},close(){this.open=false;},
+      addEventListener(name,listen){if(selector==='#prime-video')videoHandlers.set(name,listen);},
+      pause(){},removeAttribute(){},load(){},async play(){}});
+    return elements.get(selector);
+  };
+  let downloads=0,readyToPlay;
+  const played=new Promise(resolve=>{readyToPlay=resolve;});
+  element('#prime-video').play=async()=>readyToPlay();
+  const id='prime_tenchi';
+  const state={collection:[{id}],primeScenes:{[id]:{uid:'capture',seen:false}}};
+  const runtime=vm.createContext({
+    $:element,AbortController,URL:{createObjectURL:()=> 'blob:video',revokeObjectURL(){}},
+    community:{ready:()=>true,generation:()=>1,primeVideo:async()=>{
+      if(++downloads===1)throw Error('Cutscene indisponível.');
+      return new Blob(['video'],{type:'video/mp4'});
+    }},
+    transaction:async action=>{actions.push(action);state.primeScenes[id].seen=true;return true;},
+    document:{hidden:false,hasFocus:()=>true},state,
+    fightContext:null,savedFights:new Map(),requestingExpedition:false,expeditionPlaying:()=>false,
+  });
+  vm.runInContext(playback+queue,runtime);
+  vm.runInContext('queuePrime()',runtime);
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(downloads,1);
+  assert.equal(element('#prime-retry').hidden,false);
+  assert.equal(state.primeScenes[id].seen,false);
+  assert.equal(actions.length,0);
+  element('#prime-retry').onclick();
+  await played;
+  assert.equal(downloads,2);
+  assert.equal(actions.length,0);
+  assert.equal(element('#prime-video').muted,false);
+  await videoHandlers.get('playing')();
+  element('#prime-close').onclick();
+  vm.runInContext('attemptedPrime.clear();queuePrime()',runtime);
+  assert.equal(element('#prime-dialog').open,false);
+  assert.equal(downloads,2);
+  assert.equal(actions.length,1);
+  assert.equal(actions[0].id,id);
+  assert.equal(state.primeScenes[id].seen,true);
+});
+
+test('Kami Tenchi revelado equipa em perfis e amistosos sem divulgar outros Prime',async t=>{
+  const db=openDatabase(':memory:');
+  t.after(()=>db.close());
+  const api=async(path,token,body)=>{
+    const res=await worker.fetch(new Request('https://alca.test'+path,{
+      method:body===undefined?'GET':'POST',
+      headers:{...(token?{Authorization:'Bearer '+token}:{}),'Content-Type':'application/json'},
+      body:body===undefined?undefined:JSON.stringify(body),
+    }),{NEXUS_DB:db});
+    assert.ok(res.ok,await res.clone().text());
+    return res.json();
+  };
+  const owner=await api('/api/community/account',null,{name:'Dono de Kami'});
+  const viewer=await api('/api/community/account',null,{name:'Visitante da Arena'});
+  const now=Date.now(),state=fresh(now,21);
+  const unit=(id,uid,shiny=false)=>({id,uid,shiny,xp:0,serial:1});
+  state.collection.push(unit('prime_tenchi','public'),unit('prime_zeno','secret'),
+    unit('prime_tenchi','shiny',true),unit('dio-over-heaven','singular'));
+  state.team=['public','secret','shiny','singular'];
+  state.leader='public';
+  db.prepare('UPDATE nexus_players SET game=?,rare_units=? WHERE id=?').bind(JSON.stringify(state),
+    JSON.stringify(Array.from({length:30},(_,serial)=>({id:'kuririn',name:'Kuririn',serial,oddsBasis:'recruitable',odds:100000+serial}))),
+    owner.player.id).run();
+  db.prepare('INSERT INTO nexus_prime_reveals VALUES(?,?,?,?)').bind(owner.player.id,'public','prime_tenchi',0).run();
+  db.prepare('INSERT INTO nexus_prime_records(player,uid,odds) VALUES(?,?,?)').bind(owner.player.id,'public',52308).run();
+
+  const profile=await api('/api/community/profile/'+owner.player.id,viewer.token);
+  const {opponents}=await api('/api/community/arena',viewer.token);
+  assert.equal(profile.leaderId,'prime_tenchi');
+  assert.equal(profile.team.length,1);
+  assert.equal(profile.team[0].portrait,'ap-prime-tenchi');
+  assert.equal(profile.team[0].rival.sprite,'ap-prime-tenchi');
+  assert.ok(profile.team[0].kit.main);
+  assert.deepEqual(opponents.find(p=>p.id===owner.player.id).team,profile.team);
+  assert.equal(profile.showcase.find(unit=>unit.prime).odds,52308);
+  const {rarity}=await api('/api/community/rankings',viewer.token);
+  assert.equal(rarity.filter(unit=>!unit.outsideTop).length,30);
+  assert.equal(rarity.find(unit=>unit.outsideTop).odds,52308);
+  assert.doesNotMatch(JSON.stringify({profile,opponents,rarity}),/prime_zeno|ap-prime-zeno|ap-prime-tenchi-shiny|dio-over-heaven/);
 });

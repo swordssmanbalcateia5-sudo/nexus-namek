@@ -6,7 +6,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import worker from '../public/_worker.js';
 import {openDatabase} from '../server/sqlite.js';
-import {CHARACTERS,SALE_PRICES,TRAITS,applyGameAction,fresh,raritySaleSnapshot,raritySaleValue,raritySellCandidates} from '../public/game.js';
+import {CHARACTERS,SALE_PRICES,TRAITS,applyGameAction,fresh,raritySaleSnapshot,raritySaleValue,raritySellCandidates,saleHorizon} from '../public/game.js';
 
 const now=Date.UTC(2026,10,1);
 const ofTier=tier=>Object.values(CHARACTERS).filter(c=>c.tier===tier).map(c=>c.id);
@@ -97,7 +97,11 @@ test('a API só executa a venda quando o conjunto confirmado corresponde ao save
   try{
     const {state,units}=collection();
     const rules={tiers:[1]};
-    const sale=raritySellCandidates(state,rules,state.index);
+    const copy=state.collection.find(unit=>unit.uid===units.c1a.uid);
+    state.collection.push({...copy,uid:'expedition-3',xp:0});
+    const horizon=saleHorizon(state);
+    const sale=raritySellCandidates(state,{...rules,expeditionUpTo:horizon.expeditionUpTo},horizon.upTo);
+    assert.ok(sale.some(unit=>unit.uid==='expedition-3'));
     const time=Date.now();
     Object.assign(state,{clock:time,nextAt:time+60000,running:false,paused:true,pending:null});
     const post=(path,body,token)=>worker.fetch(new Request('http://localhost'+path,{
@@ -109,18 +113,21 @@ test('a API só executa a venda quando o conjunto confirmado corresponde ao save
     changed.collection.find(u=>u.uid===units.c1a.uid).locked=true;
     changed.collection.find(u=>u.uid===units.locked.uid).locked=false;
     const save=s=>db.prepare('UPDATE nexus_players SET game=?,revision=revision+1 WHERE id=?').bind(JSON.stringify(s),player.id).run();
-    const action={type:'sellRarity',...rules,upTo:state.index,expectedCount:sale.length,expectedGold:raritySaleValue(sale).gold,
+    const action={type:'sellRarity',...rules,...horizon,expectedCount:sale.length,expectedGold:raritySaleValue(sale).gold,
       expectedSale:createHash('sha256').update(raritySaleSnapshot(sale)).digest('hex')};
     save(changed);
     const refused=await post('/api/game',{action,checkpoints:true},token);
     assert.equal(refused.status,200);
     assert.equal((await refused.json()).changed,false);
-    save(state);
+    const newer={...state,collection:[...state.collection,{...copy,uid:'expedition-4',xp:0}]};
+    save(newer);
     const accepted=await post('/api/game',{action,checkpoints:true},token);
     assert.equal(accepted.status,200);
     const result=await accepted.json();
     assert.equal(result.changed,true);
-    assert.equal(result.state.collection.length,state.collection.length-sale.length);
+    assert.equal(result.state.collection.length,newer.collection.length-sale.length);
+    assert.ok(result.state.collection.some(unit=>unit.uid==='expedition-4'));
+    assert.ok(!result.state.collection.some(unit=>unit.uid==='expedition-3'));
   }finally{
     db.close();
     await rm(dir,{recursive:true,force:true});
