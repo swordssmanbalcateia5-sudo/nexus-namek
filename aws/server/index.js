@@ -191,7 +191,11 @@ function stop(){
   clearInterval(automationTimer);
   if(rareTimer)clearInterval(rareTimer);
   rareAlerts?.stop();
+  // Para de aceitar conexões, fecha as ociosas, conclui as requisições em andamento e fecha o banco.
+  // Um vídeo do Prime sendo transmitido podia segurar o processo por até 90 s (o limite do
+  // systemd); depois de 10 s as conexões que sobraram são encerradas, para o reinício ser rápido.
   server.close(()=>{db.close();});
+  setTimeout(()=>server.closeAllConnections(),10000).unref();
 }
 process.once('SIGINT',stop);
 process.once('SIGTERM',stop);

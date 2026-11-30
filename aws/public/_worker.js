@@ -6518,19 +6518,33 @@ function shareExperience(state,battle,xp){
 
 const legacyTraitOdds={"Concentração Total": 4, "Reforço Amaldiçoado": 5, "Haki do Armamento": 10, "Ten": 10, "Kaidō": 20, "Shunpo": 20, "Modo Sábio": 25, "Respiração do Trovão": 25, "Haki do Rei": 50, "Instinto Superior": 100, "Restrição Celestial": 125, "Haki da Observação": 125, "Zenkai": 200, "Full Counter": 250, "The World": 500, "Voto de Nen": 1000, "Made in Heaven": 2000};
 
+// Peças de coleção: capturas cuja chance registrada (o "1 em N" da ficha) é igual ou mais rara que o
+// limite escolhido, como uma Mítica Shiny com uma trait rara. Valem para o Auto-sell, a venda por
+// raridade e a venda em lote. 0 desliga.
+const COLLECTOR_LIMITS=[0,10000,100000,1000000];
+const COLLECTOR_DEFAULT=100000;
+
 function saleSettings(saved){
-  // Novo sistema simplificado de Auto-Sell, com retrocompatibilidade para saves antigos.
+  // Auto-Sell simplificado, com retrocompatibilidade para saves antigos.
   const list=value=>Array.isArray(value)?value:[];
   const tiers=[...new Set(list(saved?.tiers).map(Number).filter(i=>Number.isInteger(i)&&i>=1&&i<=TIERS.length))].sort((a,b)=>a-b);
   const keepCharacters=[...new Set(list(saved?.keepCharacters).filter(id=>Object.hasOwn(CHARACTERS,id)))];
+  // Saves anteriores guardavam keepFirstNormal e shinyRule ('all' | 'first' | 'none'). Agora são duas
+  // proteções: a 1ª cópia de cada personagem (normal e Shiny contam separadas) e todos os Shinies.
+  // Na conversão, a leitura escolhe sempre a opção que protege mais.
   const shinyRule=['all','first','none'].includes(saved?.shinyRule)?saved.shinyRule:'all';
-  const keepFirstNormal=saved?.keepFirstNormal!==false;
+  const keepFirst=typeof saved?.keepFirst==='boolean'?saved.keepFirst:saved?.keepFirstNormal!==false||shinyRule==='first';
+  const keepShiny=typeof saved?.keepShiny==='boolean'?saved.keepShiny:shinyRule==='all';
   const rawMin=Number(saved?.minTraitTier);
   const minTraitTier=Number.isInteger(rawMin)&&rawMin>=1&&rawMin<=9?rawMin:1;
+  const collectorOdds=COLLECTOR_LIMITS.includes(saved?.collectorOdds)?saved.collectorOdds:COLLECTOR_DEFAULT;
   const old=saved?.legacy??(saved?.characters||saved?.traitRules?saved:null);
-  const settings={enabled:saved?.enabled===true,tiers,keepFirstNormal,shinyRule,minTraitTier,keepCharacters};
+  const settings={enabled:saved?.enabled===true,tiers,keepFirst,keepShiny,minTraitTier,collectorOdds,keepCharacters};
   if(old)settings.legacy={characters:list(old.characters),traitRules:old.traitRules??{}};
   return settings;
+}
+function isCollectorPiece(unit,limit){
+  return limit>0&&Number.isFinite(unit?.odds)&&unit.odds>=limit;
 }
 
 function describeAutoSell(saved){
@@ -6539,10 +6553,10 @@ function describeAutoSell(saved){
   if(!s.tiers.length)return 'Ligada, mas nenhuma raridade selecionada para venda.';
   const tierNames=s.tiers.map(i=>TIERS[i-1]).join(', ');
   const prot=[];
-  if(s.keepFirstNormal)prot.push('1ª cópia normal de cada personagem');
-  if(s.shinyRule==='all')prot.push('todos os Shinies');
-  else if(s.shinyRule==='first')prot.push('1º Shiny de cada personagem');
+  if(s.keepFirst)prot.push('a 1ª cópia de cada personagem');
+  if(s.keepShiny)prot.push('todos os Shinies');
   if(s.minTraitTier<=8)prot.push(s.minTraitTier===1?'qualquer Trait':`Traits ${TIERS[s.minTraitTier-1]}+`);
+  if(s.collectorOdds)prot.push(`peças de coleção (1 em ${s.collectorOdds.toLocaleString('pt-BR')} ou mais raras)`);
   if(s.keepCharacters.length)prot.push(`${s.keepCharacters.length} personagem(ns) VIP`);
   return `Vende automaticamente: ${tierNames}.`+(prot.length?` Mantém sempre: ${prot.join(', ')}.`:' Sem proteções ativas.');
 }
@@ -6551,7 +6565,7 @@ function traitTierOf(t){return t?.tier??(TIERS.indexOf(t?.rarity)+1);}
 
 function saleMatches(saved,unit,collection){
   const s=saleSettings(saved);
-  if(!s.enabled)return false;
+  if(!s.enabled||isCollectorPiece(unit,s.collectorOdds))return false;
   const tier=CHARACTERS[unit.id].tier;
   if(s.legacy){
     if(!s.tiers.includes(tier)&&!s.legacy.characters.includes(unit.id))return false;
@@ -6561,15 +6575,12 @@ function saleMatches(saved,unit,collection){
     const odds=legacyTraitOdds[unit.trait];
     return !!(odds&&rule&&(odds<rule.below||rule.names?.includes(unit.trait)));
   }
-  if(!s.tiers.includes(tier))return false;
-  if(s.keepCharacters.includes(unit.id))return false;
-  if(unit.shiny){
-    if(s.shinyRule==='all')return false;
-    if(s.shinyRule==='first'&&!collection.some(c=>c.id===unit.id&&c.shiny))return false;
-  }else if(s.keepFirstNormal&&!collection.some(c=>c.id===unit.id&&!c.shiny)){
-    return false;
-  }
-  const names=slotTraits(unit);
+  if(!s.tiers.includes(tier)||s.keepCharacters.includes(unit.id))return false;
+  if(unit.shiny&&s.keepShiny)return false;
+  // A 1ª cópia vale por variante: o 1º Shiny fica mesmo quando os Shinies não estão protegidos.
+  // Antes, com "não proteger Shinies", o 1º Shiny era vendido mesmo sem nenhuma cópia do personagem.
+  if(s.keepFirst&&!collection.some(c=>c.id===unit.id&&!!c.shiny===!!unit.shiny))return false;
+  const names=allTraits(unit);
   if(names.length&&s.minTraitTier<=8){
     const highestTraitTier=Math.max(...names.map(n=>traitTierOf(TRAITS.find(t=>t.name===n))));
     if(highestTraitTier>=s.minTraitTier)return false;
@@ -7180,9 +7191,15 @@ function toggleLock(state, uid, locked){
   if(locked)unit.locked=true;else delete unit.locked;
   return true;
 }
+// Titulares e cópias salvas em presets (como a defesa da Arena) nunca entram nas vendas em massa.
+function guardedUids(state){
+  const guarded=new Set(state.team);
+  for(const preset of Object.values(state.presets??{}))for(const uid of Array.isArray(preset?.team)?preset.team:[])guarded.add(uid);
+  return guarded;
+}
 function duplicateSellCandidates(state,{includeCommonTraits=false}={}){
-  const teamSet=new Set(state.team);
-  const traitOdds=new Map(TRAITS.map(t=>[t.name,t.odds]));
+  const guarded=guardedUids(state);
+  const collector=saleSettings(state.autoSell).collectorOdds;
   const groups=new Map();
   for(const u of state.collection){
     const key=`${u.id}:${u.shiny?1:0}`;
@@ -7196,9 +7213,15 @@ function duplicateSellCandidates(state,{includeCommonTraits=false}={}){
       return projectedPower(b)-projectedPower(a)||b.xp-a.xp||a.serial-b.serial;
     });
     for(const u of sorted.slice(1)){
-      if(teamSet.has(u.uid)||u.locked||u.shiny)continue;
+      // Antes só titulares, trancadas e Shinies ficavam de fora: o lote vendia cópias despertadas (★),
+      // cópias salvas em presets e peças de coleção.
+      if(guarded.has(u.uid)||u.locked||u.shiny||(u.stars??0)>0||isCollectorPiece(u,collector))continue;
       const names=allTraits(u);
-      if(names.length&&(!includeCommonTraits||names.length>1||(traitOdds.get(names[0])??Infinity)>25))continue;
+      const storedSlots=[u.traitSlots?.[0]??(u.trait?[u.trait]:[]),u.traitSlots?.[1]];
+      const unknownTrait=storedSlots.some(slot=>Array.isArray(slot)&&slot.some(name=>
+        !TRAITS.some(trait=>trait.name===(TRAIT_MIGRATION[name]??name))));
+      if(unknownTrait||names.length&&(!includeCommonTraits||names.length>1||
+        traitTierOf(TRAITS.find(trait=>trait.name===names[0]))>2))continue;
       candidates.push(u);
     }
   }
@@ -7212,16 +7235,40 @@ function raritySaleSettings(input={}){
   const minTraitTier=Number.isInteger(input.minTraitTier)&&input.minTraitTier>=1&&input.minTraitTier<=TIERS.length+1?input.minTraitTier:1;
   return {tiers,keepBest:input.keepBest!==false,keepShiny:input.keepShiny!==false,minTraitTier};
 }
+// Recrutas chegam com uid catch-N (campanha) ou expedition-N (Expedição). A prévia guarda o maior número
+// de cada origem que o jogador viu, e a venda ignora o que chegou depois. Antes o limite era state.index,
+// que já aponta para a luta em andamento: o recruta dela entrava na conta do servidor e a venda falhava.
+// As capturas da Expedição nem tinham limite.
+function arrival(uid){
+  const match=/^(catch|expedition)-(\d+)$/.exec(uid);
+  return match?{source:match[1],number:Number(match[2])}:null;
+}
+function saleHorizon(state){
+  let upTo=0,expeditionUpTo=0;
+  for(const unit of state.collection){
+    const seen=arrival(unit.uid);
+    if(seen?.source==='catch')upTo=Math.max(upTo,seen.number);
+    else if(seen)expeditionUpTo=Math.max(expeditionUpTo,seen.number);
+  }
+  return {upTo,expeditionUpTo};
+}
 function raritySellCandidates(state,input={},upTo=Infinity){
   const rules=raritySaleSettings(input);
   if(!rules.tiers.length)return [];
   const tiers=new Set(rules.tiers);
-  const guarded=new Set(state.team);
-  for(const preset of Object.values(state.presets??{}))for(const uid of Array.isArray(preset?.team)?preset.team:[])guarded.add(uid);
+  const guarded=guardedUids(state);
+  const collector=saleSettings(state.autoSell).collectorOdds;
+  const expeditionUpTo=Number.isInteger(input.expeditionUpTo)?input.expeditionUpTo:Infinity;
+  // A melhor cópia também é escolhida só entre o que o jogador viu: um recruta melhor que chegue depois
+  // não pode trocar a cópia protegida e mudar a lista confirmada.
+  const seen=state.collection.filter(unit=>{
+    const came=arrival(unit.uid);
+    return !came||came.number<=(came.source==='catch'?upTo:expeditionUpTo);
+  });
   const best=new Set();
   if(rules.keepBest){
     const top=new Map();
-    for(const unit of state.collection){
+    for(const unit of seen){
       const key=unit.id+(unit.shiny?':shiny':'');
       const held=top.get(key);
       // Mesmo critério da venda de duplicatas: maior força no nível máximo, depois mais XP, depois o menor serial.
@@ -7229,12 +7276,10 @@ function raritySellCandidates(state,input={},upTo=Infinity){
     }
     for(const unit of top.values())best.add(unit.uid);
   }
-  return state.collection.filter(unit=>{
+  return seen.filter(unit=>{
     const card=CHARACTERS[unit.id];
     if(!card||!tiers.has(card.tier))return false;
-    const caught=/^catch-(\d+)$/.exec(unit.uid);
-    if(caught&&Number(caught[1])>upTo)return false;
-    if(guarded.has(unit.uid)||unit.locked||(unit.stars??0)>0||best.has(unit.uid))return false;
+    if(guarded.has(unit.uid)||unit.locked||(unit.stars??0)>0||best.has(unit.uid)||isCollectorPiece(unit,collector))return false;
     if(rules.keepShiny&&unit.shiny)return false;
     const traitTier=Math.max(0,...allTraits(unit).map(name=>traitTierOf(TRAITS.find(t=>t.name===name))));
     return traitTier<rules.minTraitTier;
@@ -7411,7 +7456,8 @@ function applyGameAction(state,action,now,confirmedSale=null){
     }
     case 'sellRarity': {
       // A lista é refeita aqui; só vende se bater com o que o jogador viu (quantidade e ouro).
-      if(!Number.isInteger(action.upTo)||!Number.isInteger(action.expectedCount)||!Number.isInteger(action.expectedGold))return false;
+      if(!Number.isInteger(action.upTo)||!Number.isInteger(action.expectedCount)||!Number.isInteger(action.expectedGold)
+        ||action.expeditionUpTo!==undefined&&!Number.isInteger(action.expeditionUpTo))return false;
       const units=raritySellCandidates(state,action,action.upTo);
       if(!units.length||raritySaleSnapshot(units)!==confirmedSale||units.length!==action.expectedCount||raritySaleValue(units).gold!==action.expectedGold)return false;
       if(units.length>=state.collection.length)return false;
@@ -7462,8 +7508,14 @@ function applyGameAction(state,action,now,confirmedSale=null){
         const has=settings.tiers.includes(action.toggleTier);
         settings.tiers=has?settings.tiers.filter(t=>t!==action.toggleTier):[...settings.tiers,action.toggleTier].sort((a,b)=>a-b);
       }
-      if(typeof action.keepFirstNormal==='boolean')settings.keepFirstNormal=action.keepFirstNormal;
-      if(['all','first','none'].includes(action.shinyRule))settings.shinyRule=action.shinyRule;
+      if(typeof action.keepFirst==='boolean')settings.keepFirst=action.keepFirst;
+      if(typeof action.keepShiny==='boolean')settings.keepShiny=action.keepShiny;
+      if(typeof action.keepFirstNormal==='boolean')settings.keepFirst=action.keepFirstNormal;
+      if(['all','first','none'].includes(action.shinyRule)){
+        settings.keepShiny=action.shinyRule==='all';
+        if(action.shinyRule==='first')settings.keepFirst=true;
+      }
+      if(COLLECTOR_LIMITS.includes(action.collectorOdds))settings.collectorOdds=action.collectorOdds;
       if(Number.isInteger(action.minTraitTier)&&action.minTraitTier>=1&&action.minTraitTier<=9)settings.minTraitTier=action.minTraitTier;
       if(typeof action.keepChar==='string'&&Object.hasOwn(CHARACTERS,action.keepChar)){
         const add=action.keep!==false;
@@ -7548,7 +7600,7 @@ class ApiError extends Error {
   constructor(status,message,code){super(message);this.status=status;this.code=code;}
 }
 function reject(status,message,code){throw new ApiError(status,message,code);}
-const BUILD='nexus-namek-87';
+const BUILD='nexus-namek-94';
 const MAX_OBSERVATION_AGE=30000;
 const RANKINGS_TTL=15000;
 const rankingsCache=new WeakMap();
@@ -7631,7 +7683,7 @@ const schemas=[
   END`
 ];
 const initialized=new WeakSet();
-const SCHEMA_VERSION=7;
+const SCHEMA_VERSION=10;
 const modeAutoIndex="CREATE INDEX IF NOT EXISTS nexus_mode_auto_due ON nexus_players(json_extract(game,'$.modeAuto.due')) WHERE json_extract(game,'$.modeAuto.due') IS NOT NULL";
 // Só presentes de contas com uso real rendem fichas de trait. Antes, contas descartáveis (só um
 // nome, em janelas anônimas) davam 3 fichas por dia à conta principal. O critério usa o tempo de
@@ -7655,6 +7707,57 @@ const discoverySchema=[
       AND coalesce(json_extract(OLD.game,'$.singularDiscovered'),0)=0
     BEGIN INSERT OR IGNORE INTO nexus_discoveries(tier) VALUES(9); END`
 ];
+const primeIds=Object.values(CHARACTERS).filter(card=>card.tier===PRIME_TIER).map(card=>"'"+card.id+"'").join(',');
+const primeDiscoverySchema=[
+  'CREATE TABLE IF NOT EXISTS nexus_prime_reveals(player TEXT NOT NULL, uid TEXT NOT NULL, character TEXT NOT NULL, shiny INTEGER NOT NULL, PRIMARY KEY(player,uid))',
+  'CREATE INDEX IF NOT EXISTS nexus_prime_reveals_character ON nexus_prime_reveals(character,shiny)',
+  'CREATE TABLE IF NOT EXISTS nexus_prime_records(player TEXT NOT NULL, uid TEXT NOT NULL, odds INTEGER NOT NULL, PRIMARY KEY(player,uid))',
+  `WITH saved(player,unit) AS (
+      SELECT p.id,u.value FROM nexus_players p,json_each(p.game,'$.collection') u
+      UNION ALL
+      SELECT p.id,json_extract(r.value,'$.unit') FROM nexus_players p,json_each(p.game,'$.expedition.run.recruits') r
+      UNION ALL
+      SELECT p.id,json_extract(p.game,'$.expedition.run.replay.recruit') FROM nexus_players p
+      UNION ALL
+      SELECT p.id,json_extract(e.value,'$.recruit') FROM nexus_players p,json_each(p.game,'$.log') e
+   )
+   INSERT OR IGNORE INTO nexus_prime_records(player,uid,odds)
+   SELECT player,json_extract(unit,'$.uid'),json_extract(unit,'$.odds') FROM saved
+   WHERE json_extract(unit,'$.id') IN (${primeIds}) AND json_type(unit,'$.uid')='text'
+     AND json_type(unit,'$.odds') IN ('integer','real') AND json_extract(unit,'$.odds')>0`,
+  `WITH saved(player,unit) AS (
+      SELECT p.id,u.value FROM nexus_players p,json_each(p.game,'$.collection') u
+      UNION ALL
+      SELECT p.id,json_extract(r.value,'$.unit') FROM nexus_players p,json_each(p.game,'$.expedition.run.recruits') r
+      UNION ALL
+      SELECT p.id,json_extract(p.game,'$.expedition.run.replay.recruit') FROM nexus_players p
+      UNION ALL
+      SELECT p.id,json_extract(e.value,'$.recruit') FROM nexus_players p,json_each(p.game,'$.log') e
+   )
+   INSERT OR IGNORE INTO nexus_prime_reveals(player,uid,character,shiny)
+   SELECT player,json_extract(unit,'$.uid'),json_extract(unit,'$.id'),coalesce(json_extract(unit,'$.shiny'),0)
+   FROM saved WHERE json_extract(unit,'$.id') IN (${primeIds}) AND json_type(unit,'$.uid')='text'`,
+  `INSERT OR IGNORE INTO nexus_discoveries(tier) SELECT ${PRIME_TIER}
+   WHERE EXISTS(SELECT 1 FROM nexus_prime_records)
+      OR EXISTS(SELECT 1 FROM nexus_players p,json_each(p.game,'$.primeScenes') s WHERE s.key IN (${primeIds}))
+      OR EXISTS(SELECT 1 FROM nexus_players p,json_each(p.game,'$.collection') u WHERE json_extract(u.value,'$.id') IN (${primeIds}))`
+];
+// Recover only missing scene entries for Prime cards already in the account's save.
+const restoreOwnedPrimeScenes=`UPDATE nexus_players AS p
+  SET game=json_set(game,'$.primeScenes',json_patch(
+    coalesce(json_extract(p.game,'$.primeScenes'),'{}'),
+    (SELECT json_group_object(kind,json_object('uid',uid,'seen',json('false'))) FROM (
+      SELECT json_extract(u.value,'$.id') AS kind,min(json_extract(u.value,'$.uid')) AS uid
+      FROM json_each(p.game,'$.collection') u
+      WHERE json_extract(u.value,'$.id') IN (${primeIds})
+        AND json_type(u.value,'$.uid')='text'
+        AND json_extract(p.game,'$.primeScenes.' || json_extract(u.value,'$.id')) IS NULL
+      GROUP BY kind
+    ))
+  ))
+  WHERE EXISTS(SELECT 1 FROM json_each(p.game,'$.collection') u
+    WHERE json_extract(u.value,'$.id') IN (${primeIds}) AND json_type(u.value,'$.uid')='text'
+      AND json_extract(p.game,'$.primeScenes.' || json_extract(u.value,'$.id')) IS NULL)`;
 async function initialize(db){
   if(initialized.has(db))return;
   let schema;
@@ -7667,7 +7770,7 @@ async function initialize(db){
   if(!schema||schema.version<SCHEMA_VERSION){
     const previous=(schema?.version??0)<3?[...schemas,...serialSchema('nexus_players',true)]:[];
     const giftColumns=(await db.prepare("SELECT name FROM pragma_table_info('nexus_gifts')").all()).results??[];
-    const migration=[...previous,...discoverySchema,...giftTokenSchema(giftColumns.some(column=>column.name==='token')),modeAutoIndex,
+    const migration=[...previous,...discoverySchema,...giftTokenSchema(giftColumns.some(column=>column.name==='token')),modeAutoIndex,...primeDiscoverySchema,restoreOwnedPrimeScenes,
       'DROP TRIGGER IF EXISTS nexus_issue_0',
       'DROP TRIGGER IF EXISTS nexus_issue_1',
       'CREATE TABLE IF NOT EXISTS nexus_schema_version(id INTEGER PRIMARY KEY,version INTEGER NOT NULL)',
@@ -7854,7 +7957,13 @@ async function mediaCampaign(db,request){
   return row?JSON.parse(row.game):null;
 }
 export async function authorizePrivateArt(db,request,sprite){
-  const spec=hiddenSprites.get(sprite)??hiddenFX[sprite];
+  const portrait=hiddenSprites.get(sprite);
+  if(portrait&&CHARACTERS[portrait.id].tier===PRIME_TIER){
+    const revealed=await db.prepare('SELECT 1 FROM nexus_prime_reveals WHERE character=? AND shiny>=? LIMIT 1')
+      .bind(portrait.id,portrait.shiny?1:0).first();
+    if(revealed)return true;
+  }
+  const spec=portrait??hiddenFX[sprite];
   if(!spec)return false;
   const state=await mediaCampaign(db,request);
   return Boolean(state&&discoveredCard(state,spec.id)&&(!spec.shiny||discoveredShiny(state,spec.id)));
@@ -7880,7 +7989,7 @@ function clientEntry(e){
 export async function canStreamPrime(db,request,kind){
   if(!isHiddenCard(kind))return false;
   const state=await mediaCampaign(db,request);
-  return !!state&&discoveredCard(state,kind)&&(CHARACTERS[kind].tier<10||!!state.primeScenes?.[kind]);
+  return !!state&&discoveredCard(state,kind)&&(CHARACTERS[kind].tier<PRIME_TIER||!!state.primeScenes?.[kind]);
 }
 function recoveryBatchSize(state,now,conservative,configured){
   if(conservative||now-state.clock<=30000)return 6;
@@ -7904,6 +8013,18 @@ function secureDraw(){
 function applyExpeditionAction(state,action,now,captures){
   return expeditionAction(state,action,now,{game,day:dailyCycle(now).day,...duelEngine,
     applyHealth:applyExpeditionHealth,outcome:expeditionOutcome,captures,pools:recruitPools,random:secureDraw});
+}
+function recordPrimeCaptures(db,player,units){
+  const primes=units.filter(unit=>CHARACTERS[unit.id]?.tier===PRIME_TIER);
+  if(!primes.length)return false;
+  db.prepare('INSERT OR IGNORE INTO nexus_discoveries(tier) VALUES(?)').bind(PRIME_TIER).run();
+  const put=db.prepare('INSERT OR IGNORE INTO nexus_prime_records(player,uid,odds) VALUES(?,?,?)');
+  const reveal=db.prepare('INSERT OR IGNORE INTO nexus_prime_reveals(player,uid,character,shiny) VALUES(?,?,?,?)');
+  for(const unit of primes){
+    reveal.bind(player,unit.uid,unit.id,unit.shiny?1:0).run();
+    if(Number.isFinite(unit.odds)&&unit.odds>0)put.bind(player,unit.uid,unit.odds).run();
+  }
+  return true;
 }
 function rareCaptureRecords(units){
   return units.flatMap(unit=>{
@@ -7974,6 +8095,7 @@ export function runModeAutomations(db,rareAlerts,now=Date.now()){
         const saved=db.prepare(`UPDATE nexus_players SET game=?,${rankFields}revision=revision+1 WHERE id=? AND revision=?`)
           .bind(JSON.stringify(state),...ranks,row.id,row.revision).run();
         if(!saved.meta.changes)reject(409,'A campanha está sendo atualizada.','SYNC_CONTENTION');
+        recordPrimeCaptures(db,row.id,units);
         const captures=rareAlerts?rareCaptureRecords(units):[];
         if(captures.length)rareAlerts.enqueue({player:row.id,playerName:row.name,captures,partial:false,releaseDeferred:false});
       });
@@ -8044,6 +8166,7 @@ async function sync(db,id,body,recoveryBatch,recoveryBudgetMs,rareAlerts,automat
   }
   const refreshRanks=!partial&&ranksChanged;
   const captures=rareAlerts?rareCaptureRecords(units):[];
+  let primeRecorded=false;
   const save=()=>{
     allocateSerials(db,units);
     const ranks=refreshRanks?rankedUnits(state.collection,dexMastery(state)):[];
@@ -8052,6 +8175,7 @@ async function sync(db,id,body,recoveryBatch,recoveryBudgetMs,rareAlerts,automat
       ${rankFields}revision=revision+1 WHERE id=? AND revision=?`)
       .bind(JSON.stringify(state),played,lastSeen,...ranks,id,row.revision).run();
     if(!result.meta.changes)reject(409,'A campanha está sendo atualizada. Tente novamente.','SYNC_CONTENTION');
+    primeRecorded=recordPrimeCaptures(db,id,units);
     if(rareAlerts&&(captures.length||wasRecovering&&!partial)){
       rareAlerts.enqueue({player:id,playerName:row.name,captures,partial});
     }
@@ -8059,7 +8183,7 @@ async function sync(db,id,body,recoveryBatch,recoveryBudgetMs,rareAlerts,automat
   // Só os saves com seriais novos precisam agrupar mais de uma operação.
   if(units.length||rareAlerts&&wasRecovering&&!partial)db.transaction(save);
   else save();
-  if(refreshRanks||changed||(state.towerCleared??0)!==previousTower)invalidateRankings(db);
+  if(primeRecorded||refreshRanks||changed||(state.towerCleared??0)!==previousTower)invalidateRankings(db);
   if(partial){
     const awayLimit=(state.awayWindow?.start??state.clock)+12*3600000;
     return {catchingUp:true,processed:entries.length,remaining:Math.max(1,Math.min(now,awayLimit)-state.clock),
@@ -8075,15 +8199,57 @@ async function sync(db,id,body,recoveryBatch,recoveryBudgetMs,rareAlerts,automat
     now,player:publicPlayer(row),entries:entries.slice(-25).map(clientEntry),
     offline:{total:entries.length,wins:entries.filter(e=>e.won).length,gold:entries.reduce((sum,e)=>sum+e.gold,0),recruits:entries.filter(e=>e.recruit).length}};
 }
+function publicPrimePortrait(character,shiny){
+  const card=CHARACTERS[character];
+  return card?.tier===PRIME_TIER
+    ?{name:card.name,portrait:game.spriteFor({id:character,shiny:!!shiny})}
+    :{};
+}
+async function profileShowcase(db,id,stored){
+  const {results}=await db.prepare(`SELECT v.character,v.shiny,max(r.odds) AS odds
+    FROM nexus_prime_reveals v
+    LEFT JOIN nexus_prime_records r ON r.player=v.player AND r.uid=v.uid
+    WHERE v.player=?
+    GROUP BY v.character,v.shiny ORDER BY odds DESC,v.character,v.shiny`).bind(id).all();
+  const primes=results.filter(row=>CHARACTERS[row.character]?.tier===PRIME_TIER).map(({character,shiny,odds})=>({
+    prime:true,shiny,...publicPrimePortrait(character,shiny),
+    ...(odds>0&&{odds,oddsBasis:'recruitable'}),
+  }));
+  const unranked=primes.filter(unit=>!unit.odds).slice(0,5);
+  const ranked=[...stored.filter(unit=>!isHiddenCard(unit.id)),...primes.filter(unit=>unit.odds)]
+    .sort((a,b)=>(b.odds??0)-(a.odds??0));
+  const highlights=ranked.slice(0,5-unranked.length);
+  return [...highlights,...unranked,...primes.filter(unit=>unit.odds&&!highlights.includes(unit))];
+}
+async function publicPrimeVariants(db){
+  const {results}=await db.prepare('SELECT character,max(shiny) AS shiny FROM nexus_prime_reveals GROUP BY character').all();
+  return new Map(results.map(({character,shiny})=>[character,shiny]));
+}
+function publicFormation(units,slots,leader,primes){
+  const team=slots.map(uid=>units.find(u=>u.uid===uid)).filter(u=>u&&(
+    !isHiddenCard(u.id) || CHARACTERS[u.id]?.tier===PRIME_TIER && primes.has(u.id) && (!u.shiny || primes.get(u.id))
+  ));
+  const captain=CHARACTERS[team.find(u=>u.uid===leader)?.id];
+  return {
+    leaderId:captain?.id,
+    power:team.reduce((sum,u)=>sum+game.unitPower(u,captain),0),
+    team:team.map(u=>{
+      const summary=summarize(u);
+      if(CHARACTERS[u.id].tier!==PRIME_TIER)return captain?.tier===PRIME_TIER?{...summary,rival:fighter(u,undefined,captain)}:summary;
+      const rival=fighter(u,undefined,captain);
+      return {...summary,...publicPrimePortrait(u.id,u.shiny),prime:true,rival,kit:primeKits[rival.kind]};
+    }),
+  };
+}
 async function profile(db,id){
   const row=await db.prepare('SELECT id,name,code,game,appearance,play_ms,rare_units FROM nexus_players WHERE id=?').bind(id).first();
   if(!row)reject(404,'Jogador não encontrado.');
   const state=JSON.parse(row.game);
   const appearance=JSON.parse(row.appearance);
   if(!canEquipBackground(appearance.background,row.code))appearance.background=DEFAULT_PROFILE.background;
-  return {...publicPlayer(row),appearance,playMs:row.play_ms,encounters:state.wins+state.losses,towerCleared:state.towerCleared??0,
-    leaderId:state.collection.find(u=>u.uid===state.leader&&!isHiddenCard(u.id))?.id,team:state.team.map(uid=>state.collection.find(u=>u.uid===uid)).filter(u=>u&&!isHiddenCard(u.id)).map(u=>summarize(u)),
-    showcase:JSON.parse(row.rare_units).filter(u=>!isHiddenCard(u.id)).slice(0,5)};
+  const [primes,showcase]=await Promise.all([publicPrimeVariants(db),profileShowcase(db,id,JSON.parse(row.rare_units))]);
+  const {team,leaderId}=publicFormation(state.collection,state.team,state.leader,primes);
+  return {...publicPlayer(row),appearance,playMs:row.play_ms,encounters:state.wins+state.losses,towerCleared:state.towerCleared??0,leaderId,team,showcase};
 }
 async function arenaOpponents(db,id){
   // Shortlist by stored inventory strength, then compare only the equipped teams.
@@ -8092,13 +8258,10 @@ async function arenaOpponents(db,id){
      WHERE json_extract(u.value,'$.uid') IN (SELECT value FROM json_each(p.game,'$.team'))) AS equipped
     FROM nexus_players p WHERE json_array_length(game,'$.team')>0 OR id=?
     ORDER BY (id=?) DESC, abs(power-(SELECT power FROM nexus_players WHERE id=?)),id LIMIT 25`).bind(id,id,id).all();
-  const squads=rows.results.map(row=>{
-    const units=JSON.parse(row.equipped);
-    const team=JSON.parse(row.slots).map(uid=>units.find(u=>u.uid===uid)).filter(u=>u&&!isHiddenCard(u.id));
-    const leaderId=team.find(u=>u.uid===row.leader)?.id;
-    const power=team.reduce((sum,u)=>sum+game.unitPower(u,CHARACTERS[leaderId]),0);
-    return {id:row.id,name:row.name,leaderId,power,team:team.map(summarize)};
-  });
+  const primes=await publicPrimeVariants(db);
+  const squads=rows.results.map(row=>({id:row.id,name:row.name,
+    ...publicFormation(JSON.parse(row.equipped),JSON.parse(row.slots),row.leader,primes),
+  }));
   const own=squads.find(p=>p.id===id)?.power??0;
   return {own,opponents:squads.filter(p=>p.id!==id && p.team.length).sort((a,b)=>Math.abs(a.power-own)-Math.abs(b.power-own)).slice(0,3)};
 }
@@ -8275,15 +8438,41 @@ async function rankings(db){
   if(cached&&now-cached.at<RANKINGS_TTL)return cached.data;
   const [power,rarity,raid,tower,arena]=await db.batch([
     db.prepare('SELECT id,name,power,top_units FROM nexus_players ORDER BY power DESC,name,id LIMIT 30'),
-    db.prepare(`SELECT p.id,p.name,u.value AS unit FROM nexus_players p,json_each(p.rare_units) u
-      WHERE json_extract(u.value,'$.oddsBasis')='recruitable'
-      ORDER BY json_extract(u.value,'$.odds') DESC,json_extract(u.value,'$.name'),json_extract(u.value,'$.serial'),p.id LIMIT 30`),
+    db.prepare(`WITH captured AS (
+      SELECT p.id,p.name,u.value AS unit,json_extract(u.value,'$.odds') AS odds,
+        json_extract(u.value,'$.name') AS label,json_extract(u.value,'$.serial') AS serial,NULL AS capture
+      FROM nexus_players p,json_each(p.rare_units) u WHERE json_extract(u.value,'$.oddsBasis')='recruitable'
+      UNION ALL
+      SELECT p.id,p.name,json_object('prime',json('true'),'odds',r.odds,'oddsBasis','recruitable','character',v.character,'shiny',v.shiny),
+        r.odds,'Prime',0,r.uid FROM nexus_prime_records r JOIN nexus_players p ON p.id=r.player
+        JOIN nexus_prime_reveals v ON v.player=r.player AND v.uid=r.uid
+    ), ranked AS (
+      SELECT *,0 AS outside_top FROM captured ORDER BY odds DESC,label,serial,id,capture LIMIT 30
+    ), unranked_prime AS (
+      SELECT p.id,p.name,json_object('prime',json('true'),'character',v.character,'shiny',v.shiny) AS unit,
+        NULL AS odds,'Prime' AS label,0 AS serial
+      FROM nexus_prime_reveals v JOIN nexus_players p ON p.id=v.player
+      WHERE NOT EXISTS(SELECT 1 FROM nexus_prime_records r WHERE r.player=v.player AND r.uid=v.uid)
+      GROUP BY p.id,p.name,v.character,v.shiny
+    ), outside_top AS (
+      SELECT c.id,c.name,c.unit,c.odds,c.label,c.serial,1 AS outside_top FROM captured c
+      WHERE c.capture IS NOT NULL AND NOT EXISTS(SELECT 1 FROM ranked r WHERE r.id=c.id AND r.capture=c.capture)
+      ORDER BY c.odds DESC,c.id,c.capture LIMIT 30
+    )
+    SELECT id,name,unit,outside_top FROM (
+      SELECT id,name,unit,odds,label,serial,outside_top FROM ranked
+      UNION ALL SELECT *,0 FROM unranked_prime
+      UNION ALL SELECT * FROM outside_top
+    ) ORDER BY outside_top,odds DESC,label,serial,id`),
     db.prepare(`SELECT id,name,json_extract(game,'$.raid.bestDamage') AS score FROM nexus_players
       WHERE json_extract(game,'$.raid.day')=? AND score>0 ORDER BY score DESC,id LIMIT 30`).bind(dailyCycle().day),
     scoreBoard(db,'tower',30),scoreBoard(db,'arena',30)
   ]);
   const data={arena:arena.results.map(r=>({...r,league:arenaLeague(r.score).name})),raid:raid.results,tower:tower.results,power:power.results.map(({id,name,power,top_units})=>({player:{id,name},power,units:JSON.parse(top_units).filter(u=>!isHiddenCard(u.id))})),
-    rarity:rarity.results.map(({id,name,unit})=>({...JSON.parse(unit),player:{id,name}})).filter(u=>!isHiddenCard(u.id))};
+    rarity:rarity.results.map(({id,name,unit,outside_top})=>{
+      const {character,...row}=JSON.parse(unit);
+      return {...row,...publicPrimePortrait(character,row.shiny),...(outside_top&&{outsideTop:true}),player:{id,name}};
+    }).filter(u=>!isHiddenCard(u.id))};
   rankingsCache.set(db,{at:now,data});
   return data;
 }
@@ -8383,8 +8572,12 @@ export default {
       await initialize(db);
       stage='route';
       if(request.method==='GET'&&path==='/api/discoveries'){
-        const discovered=await db.prepare('SELECT tier FROM nexus_discoveries WHERE tier=9').first();
-        return json({singular:!!discovered});
+        const {results:discovered}=await db.prepare('SELECT tier FROM nexus_discoveries').all();
+        return json({singular:discovered.some(row=>row.tier===9),
+          ...(discovered.some(row=>row.tier===PRIME_TIER)&&{prime:true,primeCards:
+            (await db.prepare('SELECT character,max(shiny) AS shiny FROM nexus_prime_reveals GROUP BY character ORDER BY character').all()).results
+              .filter(row=>CHARACTERS[row.character]?.tier===PRIME_TIER)
+              .map(({character,shiny})=>({id:character,name:CHARACTERS[character].name,sprite:game.spriteFor({id:character,shiny:!!shiny})}))})});
       }
       if(path.startsWith('/api/auth/'))return await socialAuth(request,env,db,new URL(request.url));
       const post=request.method==='POST';

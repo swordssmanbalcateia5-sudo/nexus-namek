@@ -10,7 +10,9 @@ async function account(t){
   let token,now=Date.UTC(2026,10,30,16);
   t.mock.method(Date,'now',()=>now);
   const getRandomValues=crypto.getRandomValues.bind(crypto);
-  t.mock.method(crypto,'getRandomValues',words=>words instanceof Uint32Array?words.fill(120):getRandomValues(words));
+  let rewardDraw=120;
+  t.mock.method(crypto,'getRandomValues',words=>
+    words instanceof Uint32Array?words.fill(words.length===2?rewardDraw:120):getRandomValues(words));
   const post=async(path,body)=>{
     const res=await worker.fetch(new Request('http://localhost'+path,{method:'POST',
       headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},
@@ -41,6 +43,8 @@ async function account(t){
   });
   return {
     load,edit,read,
+    forcePrime:()=>{rewardDraw=0xffffffff;},
+    discovery:()=>worker.fetch(new Request('http://localhost/api/discoveries'),{NEXUS_DB:db}).then(r=>r.json()),
     tick:at=>{now=at;return runModeAutomations(db,undefined,now);},
     toggle:(mode,enabled=true,skip=true)=>post('/api/game/mode-auto',{mode,enabled,skip}),
     action:action=>post('/api/game',{action,checkpoints:true,visible:false}),
@@ -54,6 +58,8 @@ test('a Expedição continua sem requisições, passa pelo acampamento e para ao
   assert.equal(started.automaticModes,true);
   const {modeAuto}=await player.toggle('expedition');
   const presence=player.read();
+  assert.deepEqual(await player.discovery(),{singular:false});
+  player.forcePrime();
   assert.equal(player.tick(modeAuto.due-1),0);
   assert.equal(player.tick(modeAuto.due),1);
   let state=player.load();
@@ -64,6 +70,7 @@ test('a Expedição continua sem requisições, passa pelo acampamento e para ao
   assert.equal(player.tick(modeAuto.due),0);
   assert.equal(player.read().last_seen,presence.last_seen);
   assert.equal(player.read().play_ms,presence.play_ms);
+  assert.deepEqual(await player.discovery(),{singular:false,prime:true,primeCards:[{id:'prime_zeno',name:'Zeno',sprite:'ap-prime-zeno'}]});
 
   player.edit(draft=>{draft.expedition.run.floor=5;});
   player.tick(state.modeAuto.due);

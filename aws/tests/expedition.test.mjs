@@ -26,7 +26,8 @@ test('50 encontros têm cenário e adversários da build; a tabela sorteia todas
       assert.ok(weights[0]>=.05);
       assert.ok(weights.every(p=>p>0));
       assert.ok(Math.abs(weights.reduce((sum,p)=>sum+p,0)-1)<1e-12);
-      assert.equal(weights[9],weights[8]/2);
+      assert.ok(Math.abs(weights[8]-.000008*luck)<1e-12);
+      assert.ok(Math.abs(weights[9]-.0000025*luck)<1e-12);
       assert.ok(Math.abs(weights[6]-.00032*luck*secretFactor)<1e-12);
       let start=0;
       for(const [i,p] of weights.entries()){
@@ -123,6 +124,8 @@ test('Expedição salva tentativa, protege recompensa contra reenvio e preserva 
   let rewardDraw=0xffffffff;
   t.mock.method(crypto,'getRandomValues',words=>
     words instanceof Uint32Array&&words.length===2?words.fill(rewardDraw):getRandomValues(words));
+  const discoveries=() => worker.fetch(new Request('https://expedition.test/api/discoveries'),{NEXUS_DB:db}).then(r=>r.json());
+  assert.deepEqual(await discoveries(),{singular:false});
   const fight={type:'expeditionFight',floor:1,sequence:1};
   const replies=await Promise.all([action(fight),action(fight)]);
   assert.equal(replies.filter(reply=>reply.changed).length,1);
@@ -145,6 +148,14 @@ test('Expedição salva tentativa, protege recompensa contra reenvio e preserva 
   assert.equal(state.primeScenes[replay.recruit.id].uid,replay.recruit.uid);
   assert.equal(state.primeScenes[replay.recruit.id].seen,false);
   assert.ok(result.catalog.some(card=>card.card.id===replay.recruit.id&&card.card.tier===10));
+  assert.deepEqual(await discoveries(),{singular:false,prime:true,primeCards:[{id:'prime_zeno',name:'Zeno',sprite:'ap-prime-zeno'}]});
+  const rankings=await worker.fetch(new Request('https://expedition.test/api/community/rankings',{
+    headers:{Authorization:'Bearer '+token},
+  }),{NEXUS_DB:db}).then(r=>r.json());
+  assert.deepEqual(rankings.rarity.filter(row=>row.prime),[{
+    prime:true,shiny:0,name:'Zeno',portrait:'ap-prime-zeno',odds:replay.recruit.odds,oddsBasis:'recruitable',player:{id:auth.player.id,name:auth.player.name},
+  }]);
+  assert.doesNotMatch(JSON.stringify(rankings),/prime_truth|prime_tenchi|ap-prime-(truth|tenchi)/);
   assert.equal(state.ballSequence,saved.ballSequence);
   assert.equal(state.towerCleared,saved.towerCleared);
   assert.deepEqual(state.weeklyTower,saved.weeklyTower);

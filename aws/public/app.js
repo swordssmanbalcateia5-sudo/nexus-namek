@@ -10,7 +10,7 @@ import {unitLabel} from './unit-label.js';
 import * as rebalanceDuel from './duel-v5.js';
 import {affinity} from "./engine.js";
 import {ARENA_SHOP,GOLD_SHOP,weeklyCycle,arenaLeague} from './community-rules.js';
-import {raritySellCandidates,raritySaleSnapshot,raritySaleValue,MAX_LEVEL,MAX_STARS,TRAIT_PITY_LIMIT,PRESET_SLOTS,PRESET_LABELS,RAID_MILESTONES,raidClaims,WEEKLY_TOWER_FLOORS,awakenCost,dexMastery,towerAffix,weeklyTowerToday,weeklyTowerEnemies,goldShopPrice,autoFormation,dexSummary,duplicateSellCandidates,loadoutChance,slotTraits,protectedRerollTraits,raidToday,towerEnemies,saleSettings,describeAutoSell,canSellUnit,formationCost,leaderApplies,RECOVERY_MS,SALE_PRICES,readyAt,formationSlots,spriteFor,recruitRates,formationPower,projectedPower,unitPower,WORLDS,worldOf,levelCap,CHARACTERS,COLORS,SKILL_EFFECTS,TIERS,TRAITS,UPGRADES,AWAY_THRESHOLD,AFK_ENCOUNTER_LIMIT,advanceWithPresence,advance,applyGameAction,fighter,fresh,levelAt,maxLevel,readyForBoss,upgradeLevel,waitFor,xpProgress} from './game.js';
+import {raritySellCandidates,raritySaleSnapshot,raritySaleValue,saleHorizon,COLLECTOR_LIMITS,MAX_LEVEL,MAX_STARS,TRAIT_PITY_LIMIT,PRESET_SLOTS,PRESET_LABELS,RAID_MILESTONES,raidClaims,WEEKLY_TOWER_FLOORS,awakenCost,dexMastery,towerAffix,weeklyTowerToday,weeklyTowerEnemies,goldShopPrice,autoFormation,dexSummary,duplicateSellCandidates,loadoutChance,slotTraits,protectedRerollTraits,raidToday,towerEnemies,saleSettings,describeAutoSell,canSellUnit,formationCost,leaderApplies,RECOVERY_MS,SALE_PRICES,readyAt,formationSlots,spriteFor,recruitRates,formationPower,projectedPower,unitPower,WORLDS,worldOf,levelCap,CHARACTERS,COLORS,SKILL_EFFECTS,TIERS,TRAITS,UPGRADES,AWAY_THRESHOLD,AFK_ENCOUNTER_LIMIT,advanceWithPresence,advance,applyGameAction,fighter,fresh,levelAt,maxLevel,readyForBoss,upgradeLevel,waitFor,xpProgress} from './game.js';
 import * as previousDuel from './duel-v2.js';
 import * as build57Duel from './duel-v4.js';
 import * as frozenDuel from './duel-v3.js';
@@ -32,8 +32,14 @@ let preferences={motion:true,numbers:true,towerResultOnly:false,expeditionResult
 try{preferences={...preferences,...JSON.parse(localStorage.getItem('nexus.display')||'{}')};}catch{}
 document.documentElement.dataset.motion=preferences.motion?'on':'off';
 
-const hiddenCards=new Map(), hiddenArt=new Map();
-const spriteURL = name => hiddenArt.get(name)??`art/${name}.png`;
+const hiddenCards=new Map(), hiddenArt=new Map(), publicPrimeArt=new Set();
+const spriteURL = name => hiddenArt.get(name)??(publicPrimeArt.has(name)?'/api/private-art/'+encodeURIComponent(name):`art/${name}.png`);
+function refreshPrivatePortraits(loaded){
+  for(const image of document.querySelectorAll('img[data-private-portrait]')){
+    const url=loaded.get(image.dataset.privatePortrait);
+    if(url){image.src=url;delete image.dataset.privatePortrait;}
+  }
+}
 function clearSecretCatalog(){
   for(const [id,entry] of hiddenCards){
     delete CHARACTERS[id];delete SKILL_EFFECTS[entry.card.kind];
@@ -43,7 +49,7 @@ function clearSecretCatalog(){
   hiddenCards.clear();hiddenArt.clear();secretEffectURLs.clear();
 }
 async function syncSecretCatalog(entries=[]){
-  const generation=community.generation(), pending=[];
+  const generation=community.generation(), pending=[],loaded=new Map();
   for(const entry of entries){
     const {card,sprite,shiny}=entry;
     if(!card||card.tier<9)continue;
@@ -59,13 +65,20 @@ async function syncSecretCatalog(entries=[]){
         if(generation!==community.generation()||hiddenArt.get(key)?.startsWith('blob:'))return;
         const url=URL.createObjectURL(blob);
         hiddenArt.set(key,url);
+        loaded.set(key,url);
         if(fxPath)secretEffectURLs.set(fxPath,url);
       }).catch(()=>{}));
     }
   }
   if(pending.length)await Promise.allSettled(pending);
+  if(generation!==community.generation()||!loaded.size)return false;
+  refreshPrivatePortraits(loaded);
+  return true;
 }
-const img=(sprite,alt='')=>`<img src="${spriteURL(sprite)}" alt="${alt}">`;
+const img=(sprite,alt='')=>{
+  const retry=hiddenArt.get(sprite)==='art/fighter.png'?' data-private-portrait="'+esc(sprite)+'"':'';
+  return `<img src="${spriteURL(sprite)}" alt="${alt}"${retry}>`;
+};
 const note = text=> { const box=$('#notice');box.textContent=text;box.hidden=!text; };
 
 let storageIssue='';
@@ -109,6 +122,17 @@ function playerSquad(){
   const leader=CHARACTERS[copy(state.leader)?.id];
   return state.team.filter(uid=>arenaReadyAt(uid)<=gameNow()).map(uid=>fighter(copy(uid),undefined,arenaReadyAt(state.leader)<=gameNow()?leader:null));
 }
+function friendlyRival(profile){
+  const captain=CHARACTERS[profile.leaderId];
+  const team=profile.team.flatMap(unit=>{
+    if(!unit.prime)return [unit.rival??fighter(unit,undefined,captain)];
+    if(!unit.rival||!unit.kit)return [];
+    publicPrimeArt.add(unit.portrait);
+    collectedPrimeKits[unit.rival.kind]=unit.kit;
+    return [unit.rival];
+  });
+  return {name:profile.name,team};
+}
 let opponentRequest=0;
 async function listOpponents(){
   const list=$('#arena-opponents'),request=++opponentRequest;
@@ -125,7 +149,7 @@ async function listOpponents(){
       button.title=p.team.map(u=>u.name).join(' → ');
       button.onclick=()=>{
         if(rankedBusy||duel && duel.result===null)return;
-        rival={name:p.name,team:p.team.map(u=>fighter(u,undefined,CHARACTERS[p.leaderId]))};
+        rival=friendlyRival(p);
         duel=null;viewingRun=null;list.replaceChildren();renderPanel();
       };
       list.append(button);
@@ -606,7 +630,7 @@ function advanceFriendlyDuel(){
 requestAnimationFrame(duelFrame);
 
 const community=createCommunity({spriteURL,onChallenge(profile){
-  switchFight('arena');rival={name:profile.name,team:profile.team.map(u=>fighter(u,undefined,CHARACTERS[profile.leaderId]))};
+  switchFight('arena');rival=friendlyRival(profile);
   duel=null;tab='arena';history.replaceState(null,'','#arena');startDuel();
 },async onSession(data){
   clearSecretCatalog();
@@ -771,7 +795,7 @@ function transaction(action,offline=false,confirmedSale=null){
         lastOnlineSyncAt=performance.now();
         const data=await community.game(onlineAction,age);
         if(!data)return;
-        await syncSecretCatalog(data.catalog);
+        const privateArtChanged=await syncSecretCatalog(data.catalog);
         if(generation!==community.generation())return;
         sentObservation=observed;
         serverOffset=data.now-Date.now();
@@ -784,7 +808,7 @@ function transaction(action,offline=false,confirmedSale=null){
         ok=action?Boolean(data.changed):true;
         if(firstConnection){arenaRecovery=loadArenaRecovery();finishedBattle=null;stageKey='';}
         if(data.finished&&!locallySettledEnds.has(data.finished.battle.end))finishedBattle=data.finished;
-        if((firstConnection||data.changed||previous.expedition?.sequence!==state.expedition?.sequence||previous.modeAuto?.mode!==state.modeAuto?.mode||
+        if((firstConnection||privateArtChanged||data.changed||previous.expedition?.sequence!==state.expedition?.sequence||previous.modeAuto?.mode!==state.modeAuto?.mode||
           previous.automaticTowerReplay?.sequence!==state.automaticTowerReplay?.sequence||data.entries.length||previous.gold!==state.gold||previous.traitItems!==state.traitItems||previous.arenaTrophies!==state.arenaTrophies)&&!drag)renderPanel();
         if(firstConnection&&tab==='comunidade')community.mount();
         if(profileUid)renderProfile();
@@ -838,8 +862,10 @@ function updateRaritySale(){
     :`Vender ${int.format(units.length)} ${units.length===1?'cópia':'cópias'} · +${int.format(gold)} ouro${essence?` · +${essence} ${essence===1?'Essência':'Essências'}`:''}`;
 }
 async function sellRarity(){
-  const upTo=state.index;
-  const units=raritySellCandidates(state,raritySale,upTo);
+  // Só o que já está na coleção: o recruta da luta em andamento e as capturas da Expedição que chegarem
+  // durante a confirmação ficam fora da venda.
+  const {upTo,expeditionUpTo}=saleHorizon(state);
+  const units=raritySellCandidates(state,{...raritySale,expeditionUpTo},upTo);
   if(!units.length){note('Nenhuma cópia para vender com essas regras.');return;}
   const {gold,essence}=raritySaleValue(units);
   const counts=new Map();
@@ -856,12 +882,12 @@ async function sellRarity(){
     expectedSale=Array.from(new Uint8Array(digest),byte=>byte.toString(16).padStart(2,'0')).join('');
   }
   if(generation!==community?.generation())return;
-  const ok=await transaction({type:'sellRarity',...rules,upTo,expectedCount:units.length,expectedGold:gold,expectedSale},false,snapshot);
+  const ok=await transaction({type:'sellRarity',...rules,upTo,expeditionUpTo,expectedCount:units.length,expectedGold:gold,expectedSale},false,snapshot);
   note(ok?'Vendidas '+int.format(units.length)+' cópias · +'+int.format(gold)+' ouro.':'A coleção mudou durante a venda. Confira os números e tente de novo.');
   updateRaritySale();
 }
 function lockButton(u){return `<button class="ghost" data-lock-copy="${u.uid}" aria-pressed="${!!u.locked}">${u.locked?'Destrancar':'Trancar'}</button>`;}
-let singularKnown=false,singularCheckAt=0;
+let singularKnown=false,primeKnown=false,rarityCheckAt=0;
 const rarityTabs=['indice','configuracoes','colecao','guia'];
 function singularRevealed(){
   return singularKnown||Boolean(state.singularDiscovered&&(community?.ready()||location.protocol==='file:'));
@@ -869,18 +895,30 @@ function singularRevealed(){
 function visibleRarities(){
   return TIERS.slice(0,singularRevealed()?9:8);
 }
-async function refreshSingularDiscovery(){
-  if(singularKnown||location.protocol==='file:'||Date.now()<singularCheckAt)return;
-  singularCheckAt=Date.now()+30000;
+async function refreshRarityDiscoveries(){
+  if(location.protocol==='file:'||Date.now()<rarityCheckAt)return;
+  rarityCheckAt=Date.now()+30000;
   try{
     const response=await fetch('/api/discoveries');
     if(!response.ok)return;
-    const {singular}=await response.json();
-    if(singular===true){
-      singularKnown=true;
-      if(rarityTabs.includes(tab))renderPanel();
-    }
+    const {singular,prime}=await response.json();
+    const changed=(!singularKnown&&singular===true)||(!primeKnown&&prime===true);
+    singularKnown||=singular===true;
+    primeKnown||=prime===true;
+    if(changed&&rarityTabs.includes(tab))renderPanel();
   }catch{/* A consulta será repetida enquanto o Índice estiver aberto. */}
+}
+function renderPrimeDex(indexUids){
+  const owned=state.collection.filter(unit=>CHARACTERS[unit.id]?.tier===PRIME_TIER);
+  if(!primeKnown&&!owned.length)return '';
+  const byId=Map.groupBy(owned,unit=>unit.id);
+  const ownedCards=[...byId.values()].map(([unit,...copies])=>{
+    indexUids.push(unit.uid);
+    return `<button type="button" class="dex-card">${img(spriteFor(unit))}<strong>${unitLabel(unit)}</strong><small>${copies.length+1} na coleção</small></button>`;
+  }).join('');
+  const placeholder='<div class="dex-card missing"><img class="silhouette" src="art/fighter.png" alt=""><strong>???</strong><small>Não descoberto</small></div>';
+  const cards=ownedCards+placeholder.repeat(Math.max(0,3-byId.size));
+  return `<section class="card dex-group" data-dex-tier="${PRIME_TIER}"><h3 class="rar-name rarity-${PRIME_TIER}">Prime <small>${byId.size}/3</small></h3><div class="dex-grid">${cards}</div></section>`;
 }
 function renderDex(panel){
   const {characters,traits,totals}=dexSummary(state);
@@ -909,19 +947,21 @@ function renderDex(panel){
     const reveal=i!==8||singularRevealed();
     return `<section class="card dex-group" data-dex-tier="${i+1}"><h3 class="${reveal?`rar-name rarity-${i+1}`:''}">${reveal?tier:'???'} <small>${list.filter(c=>c.count).length}/${list.length}</small></h3><div class="dex-grid">${cards}</div></section>`;
   }).join('');
-  panel.innerHTML=`${masteryCard}<article class="card"><h2>Índice de personagens</h2><p>Todos os ${totals.totalChars} personagens podem aparecer em encontros comuns de qualquer mundo. Dentro da mesma raridade, cada personagem do universo local tem o dobro da chance de um visitante.</p><p>${owned}/${totals.totalChars} na coleção · ${totals.seenChars} descobertos · ${totals.shinyChars} variantes Shiny descobertas</p></article>${groups}<details class="card"><summary>Traits descobertas · ${totals.seenTraits}/${totals.totalTraits}</summary><p>${traits.filter(t=>t.seen).map(t=>t.name).join(' · ')||'Nenhuma trait descoberta.'}</p></details>`;
+  panel.innerHTML=`${masteryCard}<article class="card"><h2>Índice de personagens</h2><p>Todos os ${totals.totalChars} personagens podem aparecer em encontros comuns de qualquer mundo. Dentro da mesma raridade, cada personagem do universo local tem o dobro da chance de um visitante.</p><p>${owned}/${totals.totalChars} na coleção · ${totals.seenChars} descobertos · ${totals.shinyChars} variantes Shiny descobertas</p></article>${groups}${renderPrimeDex(indexUids)}<details class="card"><summary>Traits descobertas · ${totals.seenTraits}/${totals.totalTraits}</summary><p>${traits.filter(t=>t.seen).map(t=>t.name).join(' · ')||'Nenhuma trait descoberta.'}</p></details>`;
   panel.querySelectorAll('.dex-grid button.dex-card').forEach((button,index)=>indexProfiles.set(button,indexUids[index]));
 }
 async function reviewBatch(){
   const units=duplicateSellCandidates(state,{includeCommonTraits:bulkCommon}).slice(0,200);
   if(!units.length){note('Nenhuma duplicata disponível para este lote.');return;}
-  const gold=units.reduce((sum,u)=>sum+SALE_PRICES[CHARACTERS[u.id].tier-1],0);
+  // O lote também rende Essência nas cópias Míticas ou melhores; antes a confirmação só mostrava o ouro.
+  const {gold,essence}=raritySaleValue(units);
+  const reward=int.format(gold)+' ouro'+(essence?' e '+essence+' Essência(s)':'');
   const counts=new Map();
   for(const u of units)counts.set(u.id,(counts.get(u.id)??0)+1);
   const summary=[...counts].map(([id,n])=>CHARACTERS[id].name+' ×'+n).join(', ');
-  if(!confirm('Vender '+units.length+' cópia(s) por '+int.format(gold)+' ouro?\n\n'+summary))return;
+  if(!confirm('Vender '+units.length+' cópia(s) por '+reward+'?\n\n'+summary+'\n\nA venda não pode ser desfeita.'))return;
   const ok=await transaction({type:'sellBatch',uids:units.map(u=>u.uid),includeCommonTraits:bulkCommon});
-  note(ok?'Lote vendido · +'+int.format(gold)+' ouro.':'O lote mudou. Revise as duplicatas novamente.');
+  note(ok?'Lote vendido · +'+reward+'.':'O lote mudou. Revise as duplicatas novamente.');
 }
 function unitSummary(unit){
   const c=CHARACTERS[unit.id];
@@ -1074,47 +1114,35 @@ function renderSettings(panel){
         <label class="autosell-master"><input type="checkbox" id="autosell-enabled"> <strong>Ativar venda automática de novos recrutas</strong></label>
         <div class="autosell-summary" id="sale-status" role="status"></div>
         <div class="autosell-section">
-          <span class="autosell-label">Atalhos rápidos</span>
-          <div class="autosell-presets">
-            <button type="button" class="ghost" data-autosell-preset="1">Só Comuns</button>
-            <button type="button" class="ghost" data-autosell-preset="1,2">Até Incomuns</button>
-            <button type="button" class="ghost" data-autosell-preset="1,2,3">Até Raras</button>
-            <button type="button" class="ghost" data-autosell-preset="1,2,3,4">Até Épicas</button>
-            <button type="button" class="ghost" data-autosell-preset="">Limpar</button>
-          </div>
-        </div>
-        <div class="autosell-section">
-          <span class="autosell-label">1. Quais raridades vender automaticamente?</span>
+          <span class="autosell-label">1. Vender estas raridades</span>
           <div class="tier-pills">${rarities.map((name,i)=>`<button type="button" class="tier-pill" data-autosell-tier="${i+1}" aria-pressed="false"><strong>${name}</strong><small>${int.format(SALE_PRICES[i])} ouro${i>=4?` + ${i-3} Ess.`:''}</small></button>`).join('')}</div>
         </div>
         <div class="autosell-section">
-          <span class="autosell-label">2. Proteções (nunca vender)</span>
-          <label><input type="checkbox" id="autosell-first-normal"> Sempre manter a 1ª cópia normal de cada personagem</label>
+          <span class="autosell-label">2. Nunca vender</span>
+          <label><input type="checkbox" id="autosell-first"> A 1ª cópia de cada personagem (a normal e a Shiny contam separadas)</label>
+          <label><input type="checkbox" id="autosell-keep-shiny"> Todos os Shinies</label>
           <div class="autosell-grid">
-            <label>Proteção de Shinies
-              <select id="autosell-shiny">
-                <option value="all">Sempre manter todos os Shinies</option>
-                <option value="first">Manter apenas o 1º Shiny de cada personagem</option>
-                <option value="none">Não proteger Shinies (vender como normal)</option>
+            <label>Cópias com Trait
+              <select id="autosell-trait-tier">
+                <option value="1">Qualquer Trait</option>
+                <option value="2">Trait Incomum ou melhor</option>
+                <option value="3">Trait Rara ou melhor</option>
+                <option value="4">Trait Épica ou melhor</option>
+                <option value="5">Trait Mítica ou melhor</option>
+                <option value="6">Trait Divina ou melhor</option>
+                <option value="7">Trait Secreta ou melhor</option>
+                <option value="8">Só Trait Transcendente</option>
+                <option value="9">Não proteger por Trait</option>
               </select>
             </label>
-            <label>Proteção por Trait
-              <select id="autosell-trait-tier">
-                <option value="1">Manter qualquer Trait (Comum+)</option>
-                <option value="2">Manter Traits Incomum ou superior</option>
-                <option value="3">Manter Traits Rara ou superior</option>
-                <option value="4">Manter Traits Épica ou superior</option>
-                <option value="5">Manter Traits Mítica ou superior</option>
-                <option value="6">Manter Traits Divina ou superior</option>
-                <option value="7">Manter Traits Secreta ou superior</option>
-                <option value="8">Manter apenas Traits Transcendente</option>
-                <option value="9">Não proteger por Trait (vender mesmo com Trait)</option>
-              </select>
+            <label>Peças de coleção
+              <select id="autosell-collector">${COLLECTOR_LIMITS.map(limit=>`<option value="${limit}">${limit?`Mais raras que 1 em ${int.format(limit)}`:'Não proteger'}</option>`).join('')}</select>
             </label>
           </div>
+          <p class="caption">Peça de coleção é a cópia cuja chance de captura, o "1 em N" da ficha, é igual ou mais rara que o limite. Por exemplo, uma Mítica Shiny com Trait rara. Essa proteção vale também para a venda por raridade e para a venda em lote.</p>
         </div>
         <div class="autosell-section">
-          <span class="autosell-label">3. Lista VIP — Nunca vender estes personagens (ideal para Despertar ★1–★5)</span>
+          <span class="autosell-label">3. Lista VIP: nunca vender estes personagens (ideal para Despertar ★1–★5)</span>
           <div class="vip-picker">
             <select id="autosell-vip-select" aria-label="Escolher personagem VIP"><option value="">Escolher personagem para proteger…</option>${sortedChars.map(c=>`<option value="${c.id}">${c.name} (${TIERS[c.tier-1]})</option>`).join('')}</select>
             <button type="button" class="ghost" id="autosell-vip-add">Adicionar VIP</button>
@@ -1141,9 +1169,10 @@ function renderSettings(panel){
   setChecked($('#auto-routes'),!!state.autoRoutes);
   setChecked($('#autosell-enabled'),sale.enabled);
   setChecked($('#autosell-legacy-enabled'),sale.enabled);
-  setChecked($('#autosell-first-normal'),sale.keepFirstNormal);
-  const shinySel=$('#autosell-shiny');
-  if(shinySel)shinySel.value=pendingSettings.get(settingKey(shinySel))?.value??sale.shinyRule;
+  setChecked($('#autosell-first'),sale.keepFirst);
+  setChecked($('#autosell-keep-shiny'),sale.keepShiny);
+  const collectorSel=$('#autosell-collector');
+  if(collectorSel)collectorSel.value=String(pendingSettings.get(settingKey(collectorSel))?.value??sale.collectorOdds);
   const traitSel=$('#autosell-trait-tier');
   if(traitSel)traitSel.value=String(pendingSettings.get(settingKey(traitSel))?.value??sale.minTraitTier);
   for(const btn of panel.querySelectorAll('[data-autosell-tier]')){
@@ -1676,6 +1705,16 @@ document.addEventListener('change',event=>{
 });
 
 function enemyPortrait(sprite,name){return `<span class="enemy-portrait"><img src="${spriteURL(sprite)}" alt="${name}"></span>`;}
+// No celular a barra de abas rola na horizontal; mantém a aba atual visível quando ela muda.
+let revealedTab=null;
+function revealActiveTab(){
+  if(revealedTab===tab)return;
+  const button=document.querySelector('.tabs [aria-current="page"]'),nav=button?.parentElement;
+  if(!nav||nav.scrollWidth<=nav.clientWidth)return;
+  revealedTab=tab;
+  const box=nav.getBoundingClientRect(),own=button.getBoundingClientRect();
+  nav.scrollTo({left:nav.scrollLeft+own.left-box.left-(nav.clientWidth-own.width)/2,behavior:'smooth'});
+}
 function renderPanel(){
   document.documentElement.classList.toggle('connecting-account',Boolean(connecting()));
   if(connecting())return;
@@ -1691,7 +1730,8 @@ function renderPanel(){
   document.querySelectorAll('[data-tab]').forEach(b=>{
     if(b.dataset.tab===tab)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');
   });
-  if(rarityTabs.includes(tab))void refreshSingularDiscovery();
+  revealActiveTab();
+  if(rarityTabs.includes(tab))void refreshRarityDiscoveries();
   const panel=$('#panel');
   const social=tab==='comunidade';
   const communityPanel=$('#community-panel');
@@ -1786,8 +1826,8 @@ function renderPanel(){
       const searchValue=colFilter.search.replace(/&/g,'&amp;').replace(/"/g,'&quot;');
       panel.innerHTML=`<article class="card"><div class="swap"><div><h2>Coleção</h2><p class="caption" id="collection-filtered-count"></p></div><label>Vaga de destino <select id="swap-target">${slotOptions}</select></label></div>
     <div class="collection-filters" data-rarity-count="${rarities.length}"><label class="search-field"><span>Buscar</span><input type="search" id="col-search" placeholder="Nome, universo ou trait" value="${searchValue}"></label><select id="col-sort" aria-label="Ordenar coleção"><option value="potential" ${colFilter.sort==='potential'?'selected':''}>Maior força no Nv. ${MAX_LEVEL}</option><option value="power" ${colFilter.sort==='power'?'selected':''}>Maior força atual</option><option value="level" ${colFilter.sort==='level'?'selected':''}>Maior nível</option><option value="tier" ${colFilter.sort==='tier'?'selected':''}>Maior raridade</option><option value="recent" ${colFilter.sort==='recent'?'selected':''}>Mais recente</option></select><select id="col-role" aria-label="Filtrar por função"><option value="">Todas funções</option>${['Guardião','Combatente','Mágico','Suporte'].map(r=>`<option value="${r}" ${colFilter.role===r?'selected':''}>${r}</option>`).join('')}</select><select id="col-tier" aria-label="Filtrar por raridade"><option value="">Todas raridades</option>${rarities.map((t,i)=>`<option value="${i+1}" ${colFilter.tier===String(i+1)?'selected':''}>${t}</option>`).join('')}</select><label class="filter-check"><input type="checkbox" id="col-shiny" ${colFilter.shiny?'checked':''}> Shiny</label><label class="filter-check"><input type="checkbox" id="col-trait" ${colFilter.trait?'checked':''}> Com Trait</label></div>
-<section class="rarity-sale" id="rarity-sale" aria-labelledby="rarity-sale-title"><h3 id="rarity-sale-title">Venda por raridade</h3><div class="rarity-sale-tiers">${rarities.map((name,i)=>`<label class="rarity-sale-tier"><input type="checkbox" data-sale-tier="${i+1}" ${raritySale.tiers.includes(i+1)?'checked':''}> <span class="rar-name rarity-${i+1}">${name}</span> <small data-sale-count="${i+1}"></small></label>`).join('')}</div><div class="bulk-tools"><label><input type="checkbox" data-sale-opt="keepBest" ${raritySale.keepBest?'checked':''}> Manter a melhor cópia de cada personagem</label><label><input type="checkbox" data-sale-opt="keepShiny" ${raritySale.keepShiny?'checked':''}> Manter Shinies</label><label>Proteger traits <select id="sale-trait">${[[1,'Qualquer trait'],[3,'Rara ou melhor'],[4,'Épica ou melhor'],[5,'Mítica ou melhor'],[TIERS.length+1,'Não proteger']].map(([v,l])=>`<option value="${v}" ${raritySale.minTraitTier===v?'selected':''}>${l}</option>`).join('')}</select></label></div><p class="caption">Titulares, cópias trancadas, despertadas (★) e salvas em presets nunca entram na venda.</p><button class="primary" id="rarity-sell" disabled>Escolha as raridades</button></section>
-    <div class="bulk-tools"><label><input type="checkbox" id="col-locked" ${colFilter.locked?'checked':''}> Trancadas</label><label>Venda em lote <select id="bulk-mode"><option value="plain">Duplicatas sem trait</option><option value="common" ${bulkCommon?'selected':''}>Incluir trait Comum/Incomum</option></select></label><button class="ghost" id="bulk-sell">Revisar lote</button></div><p class="caption">A venda em lote considera toda a coleção, até 200 cópias por vez. A melhor cópia de cada personagem, os Shiny, os titulares e as cópias trancadas ficam protegidos.</p>
+<section class="rarity-sale" id="rarity-sale" aria-labelledby="rarity-sale-title"><h3 id="rarity-sale-title">Venda por raridade</h3><div class="rarity-sale-tiers">${rarities.map((name,i)=>`<label class="rarity-sale-tier"><input type="checkbox" data-sale-tier="${i+1}" ${raritySale.tiers.includes(i+1)?'checked':''}> <span class="rar-name rarity-${i+1}">${name}</span> <small data-sale-count="${i+1}"></small></label>`).join('')}</div><div class="bulk-tools"><label><input type="checkbox" data-sale-opt="keepBest" ${raritySale.keepBest?'checked':''}> Manter a melhor cópia de cada personagem</label><label><input type="checkbox" data-sale-opt="keepShiny" ${raritySale.keepShiny?'checked':''}> Manter Shinies</label><label>Proteger traits <select id="sale-trait">${[[1,'Qualquer trait'],[3,'Rara ou melhor'],[4,'Épica ou melhor'],[5,'Mítica ou melhor'],[TIERS.length+1,'Não proteger']].map(([v,l])=>`<option value="${v}" ${raritySale.minTraitTier===v?'selected':''}>${l}</option>`).join('')}</select></label></div><p class="caption">Titulares, cópias trancadas, despertadas (★), salvas em presets e peças de coleção nunca entram na venda.</p><button class="primary" id="rarity-sell" disabled>Escolha as raridades</button></section>
+    <div class="bulk-tools"><label><input type="checkbox" id="col-locked" ${colFilter.locked?'checked':''}> Trancadas</label><label>Venda em lote <select id="bulk-mode"><option value="plain">Duplicatas sem trait</option><option value="common" ${bulkCommon?'selected':''}>Incluir trait Comum/Incomum</option></select></label><button class="ghost" id="bulk-sell">Revisar lote</button></div><p class="caption">A venda em lote considera toda a coleção, até 200 cópias por vez. A melhor cópia de cada personagem, os Shiny, os titulares, as cópias trancadas, despertadas (★), salvas em presets e as peças de coleção ficam protegidos.</p>
     <div class="collection-grid" id="collection-list"></div></article>`;
     }
     const collection=panel.querySelector('.collection-filters')?.parentElement;
@@ -1990,11 +2030,6 @@ document.addEventListener('click',e=>{
     return;
   }
   if(b.dataset.primeReplay){void playPrime(b.dataset.primeReplay);return;}
-  if(b.dataset.autosellPreset!==undefined){
-    const tiers=b.dataset.autosellPreset?b.dataset.autosellPreset.split(',').map(Number):[];
-    void transaction({type:'autoSell',enabled:tiers.length>0,tiers});
-    return;
-  }
   if(b.dataset.autosellTier){
     void transaction({type:'autoSell',toggleTier:Number(b.dataset.autosellTier)});
     return;
@@ -2163,8 +2198,9 @@ document.addEventListener('change',e=>{const target=e.target;
   if(target.dataset.replace&&target.value)void transaction({type:'equip',uid:target.value,replaced:target.dataset.replace});
   if(target.id==='autosell-legacy-enabled')changeSetting(target,{type:'saleSetting',group:'enabled',checked:target.checked});
   if(target.id==='autosell-enabled')changeSetting(target,{type:'autoSell',enabled:target.checked});
-  if(target.id==='autosell-first-normal')changeSetting(target,{type:'autoSell',keepFirstNormal:target.checked});
-  if(target.id==='autosell-shiny')changeSetting(target,{type:'autoSell',shinyRule:target.value});
+  if(target.id==='autosell-first')changeSetting(target,{type:'autoSell',keepFirst:target.checked});
+  if(target.id==='autosell-keep-shiny')changeSetting(target,{type:'autoSell',keepShiny:target.checked});
+  if(target.id==='autosell-collector')changeSetting(target,{type:'autoSell',collectorOdds:Number(target.value)});
   if(target.id==='autosell-trait-tier')changeSetting(target,{type:'autoSell',minTraitTier:Number(target.value)});
   if(target.id==='auto-play')changeSetting(target,{type:target.checked?'resume':'pause'});
   if(target.id==='auto-routes')changeSetting(target,{type:'autoRoutes',enabled:target.checked});
@@ -2280,12 +2316,15 @@ addEventListener('focus',()=>{
   observe();
   if(!community.active())void transaction(null,true);
 });
-const primeDialog=$('#prime-dialog'),primeVideo=$('#prime-video'),primeStatus=$('#prime-video-status');
-let primeLoading=null,primeVideoURL=null;
+const primeDialog=$('#prime-dialog'),primeVideo=$('#prime-video'),primeStatus=$('#prime-video-status'),primeRetry=$('#prime-retry'),primePlay=$('#prime-play');
+let primeLoading=null,primeVideoURL=null,primePlayback=null;
 const attemptedPrime=new Set();
 function closePrime(){
   primeLoading?.abort();
   primeLoading=null;
+  primePlayback=null;
+  primeRetry.hidden=true;
+  primePlay.hidden=true;
   primeVideo.pause();
   primeVideo.removeAttribute('src');
   primeVideo.load();
@@ -2298,22 +2337,25 @@ async function playPrime(id,automatic=false,reportEnd){
     !state.collection.some(u=>u.id===id))return;
   const request=new AbortController(),generation=community.generation();
   primeLoading=request;
+  primePlayback={id,automatic,reportEnd,generation};
+  primeRetry.hidden=true;
+  primePlay.hidden=true;
   primeStatus.textContent='Carregando cutscene…';
   primeDialog.showModal();
   try{
     const blob=await community.primeVideo(id,request.signal);
     if(request.signal.aborted||generation!==community.generation())return;
-    if(automatic){
-      const claimed=await transaction({type:'watchPrime',id,reportEnd});
-      if(request.signal.aborted||generation!==community.generation())return;
-      if(!claimed){closePrime();return;}
-    }
     primeVideoURL=URL.createObjectURL(blob);
     primeVideo.src=primeVideoURL;
+    primeVideo.muted=false;
     primeStatus.textContent='';
-    await primeVideo.play().catch(()=>{if(!request.signal.aborted)primeStatus.textContent='Toque em reproduzir para assistir.';});
+    await primeVideo.play().catch(()=>{
+      if(request.signal.aborted||primeVideo.error)return;
+      primeStatus.textContent='O navegador aguarda sua confirmação para iniciar o vídeo.';
+      primePlay.hidden=false;
+    });
   }catch(error){
-    if(!request.signal.aborted)primeStatus.textContent=error.message;
+    if(!request.signal.aborted){primeStatus.textContent=error.message;primeRetry.hidden=false;}
   }finally{
     if(primeLoading===request)primeLoading=null;
   }
@@ -2346,8 +2388,40 @@ $('#expedition-report-close').onclick=()=>$('#expedition-report').close();
 $('#expedition-report').addEventListener('close',()=>{showAway();queuePrime();});
 $('#prime-close').onclick=()=>{closePrime();queuePrime();};
 primeDialog.addEventListener('cancel',event=>{event.preventDefault();closePrime();queuePrime();});
-primeVideo.addEventListener('ended',()=>{closePrime();queuePrime();});
-primeVideo.addEventListener('error',()=>{if(primeVideoURL)primeStatus.textContent='O vídeo não pôde ser reproduzido.';});
+primeRetry.onclick=()=>{
+  if(!primePlayback||primeLoading)return;
+  const {id,automatic,reportEnd}=primePlayback;
+  closePrime();
+  void playPrime(id,automatic,reportEnd);
+};
+primePlay.onclick=()=>{
+  primeVideo.muted=false;
+  void primeVideo.play().catch(()=>{});
+};
+function confirmPrimePlayback(playback){
+  if(!playback||playback.generation!==community.generation()||state.primeScenes?.[playback.id]?.seen!==false)return;
+  const activeReport=$('#away-dialog').open?state.awayReports?.[0]:null;
+  playback.confirmation??=transaction({type:'watchPrime',id:playback.id,reportEnd:playback.reportEnd??activeReport?.end})
+    .then(ok=>{if(!ok)playback.confirmation=null;});
+  return playback.confirmation;
+}
+primeVideo.addEventListener('playing',()=>{
+  primePlay.hidden=true;
+  primeStatus.textContent='';
+  return confirmPrimePlayback(primePlayback);
+});
+primeVideo.addEventListener('ended',async()=>{
+  const playback=primePlayback;
+  await confirmPrimePlayback(playback);
+  if(playback&&primePlayback===playback){closePrime();queuePrime();}
+});
+primeVideo.addEventListener('error',()=>{
+  if(primeVideoURL){
+    primePlay.hidden=true;
+    primeStatus.textContent='O vídeo não pôde ser reproduzido.';
+    primeRetry.hidden=false;
+  }
+});
 $('#away-dialog').addEventListener('cancel',event=>{event.preventDefault();$('#away-continue').click();});
 $('#away-continue').addEventListener('click',()=>{const report=state.awayReports?.[0];if(report)void transaction({type:'dismissAway',end:report.end});});
 if(!initialSave&&!storageIssue&&!community?.active()&&location.protocol==='file:'){
@@ -2385,7 +2459,7 @@ setInterval(()=>{
     const entry=boards.get(community.playerId()+'/'+competitionKind());
     if(!entry||Date.now()>=entry.until)drawCompetition();
   }
-  if(rarityTabs.includes(tab))void refreshSingularDiscovery();
+  if(rarityTabs.includes(tab))void refreshRarityDiscoveries();
   if(tab==='arena')updateDuelButton();
   if(tab==='modos'){
     updateTowerAdvance(now);
