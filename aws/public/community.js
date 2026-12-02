@@ -183,10 +183,11 @@ export function createCommunity({spriteURL,onSession,onChallenge}){
   function namedPlayer(player){
     return `<button class="player-link" type="button" data-player="${escape(player.id)}">${escape(player.name)}</button>`;
   }
-  function secretPortrait(unit){
-    return unit.portrait
-      ?`<img class="community-sprite" src="/api/private-art/${encodeURIComponent(unit.portrait)}" alt="">`
-      :'<span></span>';
+  function secretPortrait(unit,owner){
+    if(!unit.portrait)return '<span></span>';
+    const {id,xp,stars,trait,traitSlots,activeSlot,nen,serial,odds,oddsBasis,capture}=unit;
+    const data=escape(JSON.stringify({id,shiny:!!unit.shiny,xp,stars,trait,traitSlots,activeSlot,nen,serial,odds,oddsBasis,capture,player:owner}));
+    return `<button class="unit-portrait" type="button" data-secret-unit="${data}" aria-label="Ficha de ${escape(unit.name)}"><img class="community-sprite" src="/api/private-art/${encodeURIComponent(unit.portrait)}" alt=""></button>`;
   }
   function secretOdds(unit){
     return unit.odds?odds(unit):'<small>Chance não registrada</small>';
@@ -197,7 +198,7 @@ export function createCommunity({spriteURL,onSession,onChallenge}){
     return `<strong class="rar-name rarity-${secretTier(unit)}">${escape(unit.name??TIERS[secretTier(unit)-1])}${unit.shiny?' · Shiny':''}</strong>`;
   }
   function secretRankRow(unit,position){
-    return `<li class="rank-row"><span class="rank-number">${position}</span>${secretPortrait(unit)}
+    return `<li class="rank-row"><span class="rank-number">${position}</span>${secretPortrait(unit,unit.player.id)}
       <div class="rank-description">${secretName(unit)}<small>${TIERS[secretTier(unit)-1]} · ${namedPlayer(unit.player)}</small></div>${secretOdds(unit)}</li>`;
   }
   function rankArt(){
@@ -311,7 +312,7 @@ export function createCommunity({spriteURL,onSession,onChallenge}){
       <button class="ghost" data-view="showcase" aria-pressed="${view==='showcase'}">Destaques</button></div>
       ${view==='showcase'?'<p class="caption">Capturas com menor chance de obtenção e personagens raros já descobertos.</p>':''}
       ${team.length?`<ul class="player-team">${team.map(unit=>secret(unit)
-        ?`<li>${secretPortrait(unit)}<div>${secretName(unit)}<small>${TIERS[secretTier(unit)-1]}</small></div>${secretOdds(unit)}</li>`
+        ?`<li>${secretPortrait(unit,profile.id)}<div>${secretName(unit)}<small>${TIERS[secretTier(unit)-1]}</small></div>${secretOdds(unit)}</li>`
         :`<li>${avatar(unit)}<div><strong>${unitLabel(unit)}</strong>
       <small>Nv. ${unit.level}${unit.trait?' · '+escape(unit.trait):''} · #${String(unit.serial).padStart(3,'0')}</small></div>${odds(unit)}</li>`).join('')}</ul>`:empty('As primeiras capturas aparecerão em Destaques.')}
       ${!isMine?'<button class="primary" data-challenge>Duelo amistoso · sem pontos</button>':''}
@@ -503,6 +504,12 @@ export function createCommunity({spriteURL,onSession,onChallenge}){
     ranked:input=>request('/community/ranked',input),
     arenaOpponents:()=>request('/community/arena'),
     arenaLog:()=>request('/community/arena-log'),
+    publicSecretProfile:({id,shiny,player,capture})=>{
+      const params=new URLSearchParams();
+      if(shiny)params.set('shiny','1');
+      if(player&&capture){params.set('player',player);params.set('capture',capture);}
+      return request('/characters/'+encodeURIComponent(id)+'?'+params);
+    },
     claimArenaSeason:()=>request('/community/arena-season-claim',{}),
     worldBoss:()=>request('/community/world-boss'),
     claimWorldBoss:()=>request('/community/world-boss/claim',{}),

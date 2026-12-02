@@ -7600,7 +7600,7 @@ class ApiError extends Error {
   constructor(status,message,code){super(message);this.status=status;this.code=code;}
 }
 function reject(status,message,code){throw new ApiError(status,message,code);}
-const BUILD='nexus-namek-95';
+const BUILD='nexus-namek-96';
 const MAX_OBSERVATION_AGE=30000;
 const RANKINGS_TTL=15000;
 const rankingsCache=new WeakMap();
@@ -8205,21 +8205,42 @@ async function sync(db,id,body,recoveryBatch,recoveryBudgetMs,rareAlerts,automat
     now,player:publicPlayer(row),entries:entries.slice(-25).map(clientEntry),
     offline:{total:entries.length,wins:entries.filter(e=>e.won).length,gold:entries.reduce((sum,e)=>sum+e.gold,0),recruits:entries.filter(e=>e.recruit).length}};
 }
+async function publicSecretProfile(db,request,id,url){
+  const shiny=url.searchParams.get('shiny')==='1';
+  if(!isHiddenCard(id)||!await db.prepare('SELECT 1 FROM nexus_prime_reveals WHERE character=? AND shiny>=? LIMIT 1').bind(id,shiny?1:0).first())
+    reject(404,'Ficha indisponível.');
+  const card=CHARACTERS[id];
+  const player=url.searchParams.get('player'),capture=url.searchParams.get('capture');
+  let record;
+  if(player&&capture){
+    await authenticate(db,request);
+    record=await db.prepare(`SELECT u.value AS unit,r.odds FROM nexus_prime_reveals v
+      JOIN nexus_players p ON p.id=v.player
+      LEFT JOIN nexus_prime_records r ON r.player=v.player AND r.uid=v.uid
+      LEFT JOIN json_each(p.game,'$.collection') u ON json_extract(u.value,'$.uid')=v.uid
+        AND json_extract(u.value,'$.id')=v.character AND coalesce(json_extract(u.value,'$.shiny'),0)=v.shiny
+      WHERE v.player=? AND v.uid=? AND v.character=? AND v.shiny=?`)
+      .bind(player,capture,id,shiny?1:0).first();
+  }
+  return {card,portrait:game.spriteFor({id,shiny}),description:game.SKILL_EFFECTS[card.kind],
+    ...(record?.unit&&{unit:summarize(JSON.parse(record.unit))}),
+    ...(record?.odds>0&&{odds:record.odds})};
+}
 function publicSecretPortrait(character,shiny){
   const card=CHARACTERS[character];
   return isHiddenCard(character)
-    ?{name:card.name,portrait:game.spriteFor({id:character,shiny:!!shiny}),
+    ?{id:character,name:card.name,portrait:game.spriteFor({id:character,shiny:!!shiny}),
       ...(card.tier===PRIME_TIER?{prime:true}:{secret:true,tier:card.tier})}
     :{};
 }
 async function profileShowcase(db,id,stored){
-  const {results}=await db.prepare(`SELECT v.character,v.shiny,max(r.odds) AS odds
+  const {results}=await db.prepare(`SELECT v.character,v.shiny,v.uid AS capture,max(r.odds) AS odds
     FROM nexus_prime_reveals v
     LEFT JOIN nexus_prime_records r ON r.player=v.player AND r.uid=v.uid
     WHERE v.player=?
     GROUP BY v.character,v.shiny ORDER BY odds DESC,v.character,v.shiny`).bind(id).all();
-  const revealed=results.filter(row=>isHiddenCard(row.character)).map(({character,shiny,odds})=>({
-    shiny,...publicSecretPortrait(character,shiny),
+  const revealed=results.filter(row=>isHiddenCard(row.character)).map(({character,shiny,odds,capture})=>({
+    shiny,capture,...publicSecretPortrait(character,shiny),
     ...(odds>0&&{odds,oddsBasis:'recruitable'}),
   }));
   const unranked=revealed.filter(unit=>!unit.odds).slice(0,5);
@@ -8450,13 +8471,13 @@ async function rankings(db){
         json_extract(u.value,'$.name') AS label,json_extract(u.value,'$.serial') AS serial,NULL AS capture
       FROM nexus_players p,json_each(p.rare_units) u WHERE json_extract(u.value,'$.oddsBasis')='recruitable'
       UNION ALL
-      SELECT p.id,p.name,json_object('odds',r.odds,'oddsBasis','recruitable','character',v.character,'shiny',v.shiny),
+      SELECT p.id,p.name,json_object('odds',r.odds,'oddsBasis','recruitable','character',v.character,'shiny',v.shiny,'capture',r.uid),
         r.odds,'Prime',0,r.uid FROM nexus_prime_records r JOIN nexus_players p ON p.id=r.player
         JOIN nexus_prime_reveals v ON v.player=r.player AND v.uid=r.uid
     ), ranked AS (
       SELECT *,0 AS outside_top FROM captured ORDER BY odds DESC,label,serial,id,capture LIMIT 30
     ), unranked_secret AS (
-      SELECT p.id,p.name,json_object('character',v.character,'shiny',v.shiny) AS unit,
+      SELECT p.id,p.name,json_object('character',v.character,'shiny',v.shiny,'capture',min(v.uid)) AS unit,
         NULL AS odds,'Prime' AS label,0 AS serial
       FROM nexus_prime_reveals v JOIN nexus_players p ON p.id=v.player
       WHERE NOT EXISTS(SELECT 1 FROM nexus_prime_records r WHERE r.player=v.player AND r.uid=v.uid)
@@ -8478,10 +8499,11 @@ async function rankings(db){
   const revealed=await publicSecretVariants(db);
   const data={arena:arena.results.map(r=>({...r,league:arenaLeague(r.score).name})),raid:raid.results,tower:tower.results,power:power.results.map(({id,name,power,top_units})=>({player:{id,name},power,units:JSON.parse(top_units).flatMap(u=>!isHiddenCard(u.id)?[u]:
       revealed.has(u.id)&&(!u.shiny||revealed.get(u.id))?[{...u,...publicSecretPortrait(u.id,u.shiny)}]:[])})),
-    rarity:rarity.results.map(({id,name,unit,outside_top})=>{
+    rarity:rarity.results.flatMap(({id,name,unit,outside_top})=>{
       const {character,...row}=JSON.parse(unit);
-      return {...row,...publicSecretPortrait(character,row.shiny),...(outside_top&&{outsideTop:true}),player:{id,name}};
-    }).filter(u=>!isHiddenCard(u.id))};
+      if(isHiddenCard(row.id))return [];
+      return [{...row,...publicSecretPortrait(character,row.shiny),...(outside_top&&{outsideTop:true}),player:{id,name}}];
+    })};
   rankingsCache.set(db,{at:now,data});
   return data;
 }
@@ -8591,6 +8613,8 @@ export default {
         return json({singular,...(singular&&{singularTotal:secretCards.filter(card=>card.tier===9).length,singularCards:cards(9)}),
           ...(prime&&{prime:true,primeCards:cards(PRIME_TIER)})});
       }
+      const secretProfile=/^\/api\/characters\/([a-z0-9_-]+)$/.exec(path);
+      if(request.method==='GET'&&secretProfile)return json(await publicSecretProfile(db,request,secretProfile[1],new URL(request.url)));
       if(path.startsWith('/api/auth/'))return await socialAuth(request,env,db,new URL(request.url));
       const post=request.method==='POST';
 

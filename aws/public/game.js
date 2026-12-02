@@ -997,8 +997,8 @@ function changeTraitSlot(state,action){
   if(!active.includes('Voto de Nen'))delete unit.nen;
   return true;
 }
-export function fighter(unit, coords=[55,50], leader=null, tactical=false, mastery=null){
-  const card=CHARACTERS[unit.id];
+export function fighter(unit, coords=[55,50], leader=null, tactical=false, mastery=null, definition=null){
+  const card=definition?.card??CHARACTERS[unit.id];
   const level=levelAt(unit.xp);
   const growth=scale(level);
   const names=slotTraits(unit);
@@ -1015,7 +1015,7 @@ export function fighter(unit, coords=[55,50], leader=null, tactical=false, maste
     return Math.round(base*(1+roles[card.role][i])*(1+(starterBonus[card.id]?.[i]||0))*(1+buffs.reduce((sum,b)=>sum+b[i],0))*(1+(aura[i]||0))*sBoost*mBoost*(i===5?1:growth*(unit.shiny?1.12:1)));
   });
   const [x,y]=coords;
-  return {...card,stars,signatureAssist:!!(AVULSOS[card.kind]||primeKits[card.kind])||card.kind==='tg_rize'||card.id==='aura'||card.id!=='sword-kim-dokja'&&card.tier>=5&&card.role==='Suporte', uid:unit.uid,trait:unit.trait,traits:names,nen:names.includes("Voto de Nen")&&unit.nen===true, level, x,y,hp,attack,magic,defense,resistance,speed,scale:growth,interval:tactical?Math.max(600,Math.round(300000/speed/100)*100):3000,magicBasic:card.role==='Mágico'||card.role==='Suporte',evade:names.includes('Instinto Superior')?2:0,survive:names.includes('Zenkai')?1:0,sprite:spriteFor(unit)};
+  return {...card,stars,signatureAssist:!!(AVULSOS[card.kind]||primeKits[card.kind]||definition?.card.tier===PRIME_TIER)||card.kind==='tg_rize'||card.id==='aura'||card.id!=='sword-kim-dokja'&&card.tier>=5&&card.role==='Suporte', uid:unit.uid,trait:unit.trait,traits:names,nen:names.includes("Voto de Nen")&&unit.nen===true, level, x,y,hp,attack,magic,defense,resistance,speed,scale:growth,interval:tactical?Math.max(600,Math.round(300000/speed/100)*100):3000,magicBasic:card.role==='Mágico'||card.role==='Suporte',evade:names.includes('Instinto Superior')?2:0,survive:names.includes('Zenkai')?1:0,sprite:definition?.portrait??spriteFor(unit)};
 }
 
 function chachaBlock(keyWords, counter, nonce0, nonce1){
@@ -1675,12 +1675,12 @@ function travel(state,index){
   delete state.bossRetryIn;
 }
 const STAT_KEYS=['hp','attack','magic','defense','resistance','speed'];
-export function unitPower(unit, leader=null){
-  const stats=fighter(unit,undefined,leader);
+export function unitPower(unit, leader=null, definition=null){
+  const stats=fighter(unit,undefined,leader,false,null,definition);
   return STAT_KEYS.reduce((sum,key)=>sum+stats[key],0);
 }
-export function formationPower(unit,leader=null,atMaxLevel=true){
-  const f=fighter(atMaxLevel?{...unit,xp:xpTo(MAX_LEVEL)}:unit,undefined,leader);
+export function formationPower(unit,leader=null,atMaxLevel=true,definition=null){
+  const f=fighter(atMaxLevel?{...unit,xp:xpTo(MAX_LEVEL)}:unit,undefined,leader,false,null,definition);
   const health=f.hp/5;
   const protection=(f.defense+f.resistance)/2;
   const offense=(f.magicBasic?f.magic:f.attack)*f.speed/100;
@@ -1691,8 +1691,8 @@ export function formationPower(unit,leader=null,atMaxLevel=true){
     default: return Math.round(.70*offense+.15*health+.15*protection);
   }
 }
-export function projectedPower(unit,leader=null){
-  return unitPower({...unit,xp:xpTo(MAX_LEVEL)},leader);
+export function projectedPower(unit,leader=null,definition=null){
+  return unitPower({...unit,xp:xpTo(MAX_LEVEL)},leader,definition);
 }
 export function leaderApplies(leader, member){
   return leaderBuff(leader,member).some(Boolean);

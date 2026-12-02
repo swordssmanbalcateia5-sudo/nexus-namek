@@ -35,7 +35,7 @@ async function start(database){
       const health=await fetch(origin+'/api/health').catch(()=>null);
       if(health){
         assert.equal(health.status,200);
-        assert.equal((await health.json()).build,'nexus-namek-95');
+        assert.equal((await health.json()).build,'nexus-namek-96');
         return {origin,stop};
       }
       await new Promise(resolve=>setTimeout(resolve,30));
@@ -55,8 +55,8 @@ test('Node serve o jogo e conserva a conta ao importar e reabrir um SQLite',asyn
     });
     const html=await (await fetch(server.origin)).text();
     assert.match(html,/<title>Alca RNG/);
-    assert.match(html,/name="nexus-build" content="nexus-namek-95"/);
-    assert.match(await (await fetch(server.origin+'/sw.js')).text(),/const CACHE = 'nexus-namek-95'/);
+    assert.match(html,/name="nexus-build" content="nexus-namek-96"/);
+    assert.match(await (await fetch(server.origin+'/sw.js')).text(),/const CACHE = 'nexus-namek-96'/);
     assert.equal((await fetch(server.origin+'/_worker.js')).status,404);
     assert.equal((await fetch(server.origin+'/art/ap-jotaro-over-heaven.png')).status,404);
     assert.equal((await fetch(server.origin+'/api/private-art/ap-jotaro-over-heaven')).status,404);
@@ -117,9 +117,20 @@ test('Node serve o jogo e conserva a conta ao importar e reabrir um SQLite',asyn
     assert.deepEqual(discoveries.primeCards,[{id:prime.id,name:'Kami Tenchi',sprite:'ap-prime-tenchi'}]);
     assert.equal((await fetch(server.origin+'/api/private-art/ap-dio-over-heaven')).status,200);
     assert.equal((await fetch(server.origin+'/api/private-art/ap-dio-over-heaven-shiny')).status,404);
+    assert.equal((await fetch(server.origin+'/api/characters/prime_zeno')).status,404);
+    assert.equal((await fetch(server.origin+'/api/characters/'+singular.id+'?shiny=1')).status,404);
+    const cardPath=server.origin+'/api/characters/'+singular.id;
+    const definition=await (await fetch(cardPath)).json();
+    assert.equal(definition.card.id,singular.id);
+    assert.equal(definition.unit,undefined);
+    const capturedCard=cardPath+'?'+new URLSearchParams({player:player.id,capture:singular.uid});
+    assert.equal((await fetch(capturedCard)).status,401);
+    const actual=await (await fetch(capturedCard,{headers:{Authorization:'Bearer '+token}})).json();
+    assert.equal(actual.unit.serial,singular.serial);
+    assert.equal(actual.unit.odds,singular.odds);
     const rankings=await fetch(server.origin+'/api/community/rankings',{headers:{Authorization:'Bearer '+token}}).then(r=>r.json());
     assert.deepEqual(rankings.rarity.filter(row=>row.prime),[{
-      prime:true,shiny:0,name:'Kami Tenchi',portrait:'ap-prime-tenchi',odds:prime.odds,oddsBasis:'recruitable',player:{id:player.id,name:player.name},
+      prime:true,id:prime.id,capture:prime.uid,shiny:0,name:'Kami Tenchi',portrait:'ap-prime-tenchi',odds:prime.odds,oddsBasis:'recruitable',player:{id:player.id,name:player.name},
     }]);
     assert.equal(rankings.rarity.find(row=>row.portrait==='ap-dio-over-heaven').odds,singular.odds);
     assert.equal(rankings.rarity.find(row=>row.portrait==='ap-goku-xeno-limite-rompido').odds,undefined);
@@ -128,7 +139,7 @@ test('Node serve o jogo e conserva a conta ao importar e reabrir um SQLite',asyn
     assert.deepEqual(showcase.team.map(unit=>unit.id),[singular.id,prime.id]);
     assert.equal(showcase.showcase.find(unit=>unit.portrait==='ap-dio-over-heaven').odds,singular.odds);
     assert.deepEqual(showcase.showcase.find(unit=>unit.prime),{
-      prime:true,shiny:0,name:'Kami Tenchi',portrait:'ap-prime-tenchi',odds:prime.odds,oddsBasis:'recruitable',
+      prime:true,id:prime.id,capture:prime.uid,shiny:0,name:'Kami Tenchi',portrait:'ap-prime-tenchi',odds:prime.odds,oddsBasis:'recruitable',
     });
     const resumed=await post('/api/game',{visible:true,checkpoints:true},token);
     assert.equal(resumed.status,200);
@@ -272,7 +283,7 @@ test('uma captura Prime salva sem chance aparece nos Destaques só do dono e na 
   const other=await (await call('/api/community/account',null,{name:'Outro Jogador'})).json();
   db.prepare('INSERT INTO nexus_prime_reveals(player,uid,character,shiny) VALUES(?,?,?,?)')
     .bind(owner.player.id,'legacy-capture','prime_tenchi',0).run();
-  const expected={prime:true,shiny:0,name:'Kami Tenchi',portrait:'ap-prime-tenchi'};
+  const expected={prime:true,id:'prime_tenchi',capture:'legacy-capture',shiny:0,name:'Kami Tenchi',portrait:'ap-prime-tenchi'};
   const ownerProfile=await (await call('/api/community/profile',owner.token)).json();
   assert.deepEqual(ownerProfile.showcase.find(unit=>unit.prime),expected);
   const otherProfile=await (await call('/api/community/profile',other.token)).json();

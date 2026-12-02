@@ -107,7 +107,7 @@ const ONLINE_RECOVERY_SYNC_MIN_MS=1500;
 let lastOnlineSyncAt=-Infinity;
 // Fim da última luta aplicada no navegador, antes da confirmação do servidor.
 const locallySettledEnds=new Set();
-let publicUnit=null, profileUid=null, profileOpener=null, profileContent='';
+let publicUnit=null, profileUid=null, profileOpener=null, profileContent='', profileRequest=0;
 const indexProfiles=new WeakMap();
 let serverOffset=0;
 const gameNow=()=>Date.now()+serverOffset;
@@ -933,7 +933,8 @@ function renderSecretDex(indexUids,tier,known,total){
       cards.push(`<button type="button" class="dex-card">${img(spriteFor(unit))}<strong>${unitLabel(unit)}</strong><small>${copies.length} na coleção</small></button>`);
     }else{
       const card=publicSecrets.get(id);
-      cards.push(`<div class="dex-card missing">${img(card.sprite)}<strong class="rar-name rarity-${tier}">${esc(card.name)}</strong><small>${personallySeen(id)?'Já descoberto · 0 cópias':'Não descoberto'}</small></div>`);
+      const data=esc(JSON.stringify({id,shiny:card.sprite.endsWith('-shiny')}));
+      cards.push(`<button type="button" class="dex-card missing" data-secret-unit="${data}" aria-label="Ficha de ${esc(card.name)}">${img(card.sprite)}<strong class="rar-name rarity-${tier}">${esc(card.name)}</strong><small>${personallySeen(id)?'Já descoberto · 0 cópias':'Não descoberto'}</small></button>`);
     }
   }
   const count=Math.max(total,ids.size);
@@ -968,7 +969,7 @@ function renderDex(panel){
     return `<section class="card dex-group" data-dex-tier="${i+1}"><h3 class="rar-name rarity-${i+1}">${tier} <small>${list.filter(c=>c.count).length}/${list.length}</small></h3><div class="dex-grid">${cards}</div></section>`;
   }).join('');
   panel.innerHTML=`${masteryCard}<article class="card"><h2>Índice de personagens</h2><p>Todos os ${totals.totalChars} personagens podem aparecer em encontros comuns de qualquer mundo. Dentro da mesma raridade, cada personagem do universo local tem o dobro da chance de um visitante.</p><p>${owned}/${totals.totalChars} na coleção · ${totals.seenChars} descobertos · ${totals.shinyChars} variantes Shiny descobertas</p></article>${groups}${renderSecretDex(indexUids,9,singularRevealed(),singularTotal)}${renderSecretDex(indexUids,PRIME_TIER,primeKnown,3)}<details class="card"><summary>Traits descobertas · ${totals.seenTraits}/${totals.totalTraits}</summary><p>${traits.filter(t=>t.seen).map(t=>t.name).join(' · ')||'Nenhuma trait descoberta.'}</p></details>`;
-  panel.querySelectorAll('.dex-grid button.dex-card').forEach((button,index)=>indexProfiles.set(button,indexUids[index]));
+  panel.querySelectorAll('.dex-grid button.dex-card:not([data-secret-unit])').forEach((button,index)=>indexProfiles.set(button,indexUids[index]));
 }
 async function reviewBatch(){
   const units=duplicateSellCandidates(state,{includeCommonTraits:bulkCommon}).slice(0,200);
@@ -1020,6 +1021,7 @@ function strengthLabels(power,level,projected){
   return level>=MAX_LEVEL?current:current+` <span class="power-pill">Força no Nv. ${MAX_LEVEL} · ${int.format(projected)}</span>`;
 }
 function clearCharacterProfile(){
+  profileRequest++;
   const dialog=$('#character-profile');
   if(dialog.open)dialog.close();
   $('#profile-content').replaceChildren();
@@ -1027,15 +1029,17 @@ function clearCharacterProfile(){
 }
 function renderProfile(){
   const unit=publicUnit??copy(profileUid);
-  const character=unit&&Object.hasOwn(CHARACTERS,unit.id)?CHARACTERS[unit.id]:null;
-  if(!character||character.tier>=9&&(publicUnit||!hiddenCards.has(unit.id))){
+  const definition=publicUnit?.definition;
+  const character=definition?.card??(unit&&Object.hasOwn(CHARACTERS,unit.id)?CHARACTERS[unit.id]:null);
+  if(!character||character.tier>=9&&!definition&&(publicUnit||!hiddenCards.has(unit.id))){
     clearCharacterProfile();
     return false;
   }
-  const inTeam=state.team.includes(unit.uid);
+  const general=!!definition&&!publicUnit.hasSnapshot;
+  const inTeam=!publicUnit&&state.team.includes(unit.uid);
   const mastery=publicUnit?null:dexMastery(state);
-  const stats=fighter(unit,undefined,inTeam?card(state.leader):null,false,mastery);
-  const base=fighter(unit,undefined,null,false,mastery);
+  const stats=fighter(unit,undefined,inTeam?card(state.leader):null,false,mastery,definition);
+  const base=fighter(unit,undefined,null,false,mastery,definition);
   const xp=xpProgress(unit.xp,publicUnit?MAX_LEVEL:levelCap(state));
   const names=slotTraits(unit);
   const equipped=TRAITS.filter(t=>names.includes(t.name));
@@ -1057,26 +1061,26 @@ function renderProfile(){
     ${img(stats.sprite)}
     <div><p class="smallcaps">${stats.universe}</p><h2 id="profile-title">${unitLabel(unit)}</h2>${publicUnit?'':lockButton(unit)}
     <p>${TIERS[stats.tier-1]} · ${stats.color} · ${stats.role} · ${unit.shiny?'Shiny':'Normal'}${stars?' · '+'★'.repeat(stars):''}</p>
-    <p>${strengthLabels(unitPower(unit),stats.level,projectedPower(unit))}</p><small>Força individual sem bônus de líder.</small><p><b>Serial ${publicUnit||community?.active()?'global':'local'} ${serial(unit)}</b> · ${publicUnit?'Comunidade':inTeam?'Formação principal':'Reserva'}${state.leader===unit.uid?' · Líder':''}</p></div>
+    <p>${strengthLabels(unitPower(unit,null,definition),stats.level,projectedPower(unit,null,definition))}</p><small>Força individual sem bônus de líder.</small><p>${general?'Ficha do personagem':`<b>Serial ${publicUnit||community?.active()?'global':'local'} ${serial(unit)}</b> · ${publicUnit?'Comunidade':inTeam?'Formação principal':'Reserva'}${!publicUnit&&state.leader===unit.uid?' · Líder':''}`}</p></div>
   </header>
   <div class="profile-grid">
-    <section class="card"><h3>Atributos</h3>${inTeam?`<p class="caption">Bônus de liderança de ${card(state.leader).name} incluído quando aplicável.</p>`:''}
+    <section class="card"><h3>${general?'Atributos no Nv. 1':'Atributos'}</h3>${inTeam?`<p class="caption">Bônus de liderança de ${card(state.leader).name} incluído quando aplicável.</p>`:''}
       <dl class="profile-stats">${Object.entries(statLabels).map(([key,label])=>{
         const boost=stats[key]-base[key];
         return `<div><dt>${label}</dt><dd>${int.format(stats[key])}${boost?` <small>(+${int.format(boost)})</small>`:''}</dd></div>`;
-      }).join('')}</dl><p><b>Avaliação por função · ${int.format(formationPower(unit))}</b></p><small>Nota para comparar personagens da função ${stats.role} no nível ${MAX_LEVEL}, pelos atributos.</small>
+      }).join('')}</dl><p><b>Avaliação por função · ${int.format(formationPower(unit,null,true,definition))}</b></p><small>Nota para comparar personagens da função ${stats.role} no nível ${MAX_LEVEL}, pelos atributos.</small>
       ${awakenHtml}
     </section>
-    <section class="card"><h3>Nível ${xp.level}</h3>
+    <section class="card">${general?'':`<h3>Nível ${xp.level}</h3>`}
       ${publicUnit?'':xp.required?`<label for="profile-xp">${xp.current} / ${xp.required} XP até o próximo nível</label><progress id="profile-xp" value="${xp.current}" max="${xp.required}"></progress>`:'<p>Nível máximo</p>'}
-      <p class="caption">${int.format(unit.xp)} XP total</p>
+      ${general?'':`<p class="caption">${int.format(unit.xp)} XP total</p>`}
       ${!publicUnit&&xp.required?`<button type="button" class="ghost" data-use-xp-tome="${unit.uid}" ${xpTomes<1?'disabled':''}>Usar Tomo de XP (+250.000 XP) · ${xpTomes} disp.</button>`:''}
-      <h3>Habilidade</h3><p><b>${stats.skill}</b><br>${SKILL_EFFECTS[stats.kind]}</p>
+      <h3>Habilidade</h3><p><b>${stats.skill}</b><br>${definition?esc(definition.description):SKILL_EFFECTS[stats.kind]}</p>
       ${!publicUnit&&community.ready()&&(state.primeScenes?.[unit.id]||hiddenCards.get(unit.id)?.card.tier===9)?`<button type="button" class="ghost" data-prime-replay="${esc(unit.id)}">Rever cutscene</button>`:''}
       ${stats.signatureAssist?'<p class="caption">Na Arena, também usa esta habilidade como assistência quando está na reserva.</p>':''}
       <h3>Efeito como líder</h3><p>${stats.leader}</p>
     </section>
-    <section class="card"><h3>Trait</h3><p>${names.join(' + ')||'Sem Trait'}</p>${trait?`<p>${trait.rarity} · 1 em ${int.format(trait.odds)} recrutáveis</p>`:''}
+    ${general?'':`<section class="card"><h3>Trait</h3><p>${names.join(' + ')||'Sem Trait'}</p>${trait?`<p>${trait.rarity} · 1 em ${int.format(trait.odds)} recrutáveis</p>`:''}
       ${!publicUnit?`<button class="ghost" data-open-reroll="${esc(unit.uid)}">Rolar Traits em Itens</button>`:' '}
       ${!publicUnit?[0,1].map(slot=>{
         const cur=slotTraits(unit,slot);
@@ -1087,8 +1091,8 @@ function renderProfile(){
       ${names.includes('Made in Heaven')&&names.includes('Voto de Nen')?`<p>Combo · ${unit.nen?'+112% dano · 2 vagas':'+50% dano · 1 vaga'}</p>`:''}
       ${!publicUnit&&names.includes('Voto de Nen')?`<button class="ghost" data-nen="${unit.uid}" ${inTeam&&!unit.nen&&formationCost(state)>=4?'disabled':''}>${unit.nen?'Desativar Última Aposta':inTeam&&formationCost(state)>=4?'Libere uma vaga para ativar':'Ativar Última Aposta'}</button>`:''}
       ${bonuses.length?`<ul>${bonuses.map(bonus=>`<li>${bonus}</li>`).join('')}</ul>`:''}
-    </section>
-    <section class="card"><h3>Recrutamento</h3><p>${unit.odds?`1 em ${int.format(unit.odds)} ${unit.oddsBasis==='recruitable'?'recrutáveis':'encontros comuns (registro anterior)'}`:'Integrante inicial'}</p>
+    </section>`}
+    <section class="card"><h3>Recrutamento</h3><p>${unit.odds?`1 em ${int.format(unit.odds)} ${unit.oddsBasis==='recruitable'?'recrutáveis':'encontros comuns (registro anterior)'}`:definition?'Chance não registrada':'Integrante inicial'}</p>
       ${unit.shiny?'<p class="caption">Shiny concede +12% a PV, Ataque, Magia, Defesa e Resistência.</p>':''}
     </section>
   </div>`;
@@ -2002,8 +2006,26 @@ function drawScene(now){
   toggle.disabled=paused&&!state.team.length;
 }
 
+async function openSecretUnit(button){
+  const request=++profileRequest,section=tab;
+  button.disabled=true;
+  try{
+    const candidate=JSON.parse(button.dataset.secretUnit);
+    const {unit,odds,...definition}=await community.publicSecretProfile(candidate);
+    if(request!==profileRequest||section!==tab)return;
+    const snapshot=unit??(Number.isFinite(candidate.xp)?candidate:null);
+    publicSecretArt.add(definition.portrait);
+    publicUnit={xp:0,...snapshot,id:definition.card.id,shiny:!!candidate.shiny,definition,
+      hasSnapshot:!!snapshot,odds:odds??candidate.odds??snapshot?.odds,
+      oddsBasis:candidate.oddsBasis??snapshot?.oddsBasis};
+    profileUid=null;profileOpener=button;
+    if(renderProfile()&&!$('#character-profile').open)$('#character-profile').showModal();
+  }catch(error){if(request===profileRequest&&section===tab)note(error.message);}
+  finally{button.disabled=false;}
+}
 function openUnit(uid,button){
   if(!copy(uid))return;
+  profileRequest++;
   publicUnit=null;profileUid=uid;profileOpener=button;
   if(renderProfile()&&!$('#character-profile').open)$('#character-profile').showModal();
 }
@@ -2015,6 +2037,7 @@ function pulse(node,cls){
 
 document.addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.secretUnit){void openSecretUnit(b);return;}
   if(tab==='indice'&&b.closest('#panel')){
     const uid=indexProfiles.get(b);
     if(uid)openUnit(uid,b);
@@ -2197,6 +2220,7 @@ document.addEventListener('click',e=>{
     try{candidate=JSON.parse(b.dataset.publicUnit);}catch{return;}
     const character=candidate&&Object.hasOwn(CHARACTERS,candidate.id)?CHARACTERS[candidate.id]:null;
     if(!character||character.tier>=9)return;
+    profileRequest++;
     publicUnit=candidate;profileUid=null;profileOpener=b;
     if(renderProfile()&&!$('#character-profile').open)$('#character-profile').showModal();
   }
@@ -2206,6 +2230,7 @@ document.addEventListener('click',e=>{
   if(b.id==='install'&&installPrompt){void installPrompt.prompt();installPrompt=null;b.hidden=true;}
 });
 $('#character-profile').addEventListener('close',()=>{
+  profileRequest++;
   const uid=profileUid;
   publicUnit=null;profileUid=null;
   if(profileOpener?.isConnected)profileOpener.focus();
