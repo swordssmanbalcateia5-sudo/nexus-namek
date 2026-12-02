@@ -183,39 +183,41 @@ export function createCommunity({spriteURL,onSession,onChallenge}){
   function namedPlayer(player){
     return `<button class="player-link" type="button" data-player="${escape(player.id)}">${escape(player.name)}</button>`;
   }
-  function primePortrait(unit){
+  function secretPortrait(unit){
     return unit.portrait
       ?`<img class="community-sprite" src="/api/private-art/${encodeURIComponent(unit.portrait)}" alt="">`
       :'<span></span>';
   }
-  function primeOdds(unit){
+  function secretOdds(unit){
     return unit.odds?odds(unit):'<small>Chance não registrada</small>';
   }
-  function primeName(unit){
-    return `<strong class="rar-name rarity-10">${escape(unit.name??'Prime')}${unit.shiny?' · Shiny':''}</strong>`;
+  const secret=unit=>unit.prime||unit.secret;
+  const secretTier=unit=>unit.prime?10:unit.tier;
+  function secretName(unit){
+    return `<strong class="rar-name rarity-${secretTier(unit)}">${escape(unit.name??TIERS[secretTier(unit)-1])}${unit.shiny?' · Shiny':''}</strong>`;
   }
-  function primeRankRow(unit,position){
-    return `<li class="rank-row"><span class="rank-number">${position}</span>${primePortrait(unit)}
-      <div class="rank-description">${primeName(unit)}<small>Prime · ${namedPlayer(unit.player)}</small></div>${primeOdds(unit)}</li>`;
+  function secretRankRow(unit,position){
+    return `<li class="rank-row"><span class="rank-number">${position}</span>${secretPortrait(unit)}
+      <div class="rank-description">${secretName(unit)}<small>${TIERS[secretTier(unit)-1]} · ${namedPlayer(unit.player)}</small></div>${secretOdds(unit)}</li>`;
   }
   function rankArt(){
     if(!ranking)return empty('Carregando classificação…');
     const rows=ranking[section]??[];
-    const withoutOdds=section==='rarity'?rows.filter(row=>row.prime&&!row.odds):[];
+    const withoutOdds=section==='rarity'?rows.filter(row=>secret(row)&&!row.odds):[];
     const outsideTop=section==='rarity'?rows.filter(row=>row.outsideTop):[];
-    const list=rows.filter(row=>!row.outsideTop&&(!row.prime||row.odds||section!=='rarity'));
+    const list=rows.filter(row=>!row.outsideTop&&(!secret(row)||row.odds||section!=='rarity'));
     if(!list.length&&section==='arena')return empty('A classificação começa com o primeiro duelo ranqueado.');
     if(!rows.length)return empty('Os primeiros recrutas e jogadores aparecerão aqui conforme as expedições avançarem.');
     if(section==='raid'||section==='tower'||section==='arena')return '<ol class="rank-list">'+list.map((r,i)=>`<li class="rank-row"><span>${i+1}</span>${namedPlayer(r)}${section==='arena'&&r.league?`<small class="league-tag">${escape(r.league)}</small>`:''}<strong>${number.format(r.score)} ${section==='raid'?'dano':section==='arena'?'pts':'andares'}</strong></li>`).join('')+'</ol>';
-    const unranked=withoutOdds.length?`<h3>Capturas Prime sem chance registrada</h3>
-      <ul class="rank-list">${withoutOdds.map(row=>primeRankRow(row,'—')).join('')}</ul>`:'';
-    const outside=outsideTop.length?`<h3>Capturas Prime fora do Top 30</h3>
-      <ul class="rank-list">${outsideTop.map(row=>primeRankRow(row,'—')).join('')}</ul>`:'';
-    return unranked+`<ol class="rank-list">${list.map((row,i)=>section==='rarity'&&row.prime?primeRankRow(row,i+1):section==='rarity'?`
+    const unranked=withoutOdds.length?`<h3>Capturas sem chance registrada</h3>
+      <ul class="rank-list">${withoutOdds.map(row=>secretRankRow(row,'—')).join('')}</ul>`:'';
+    const outside=outsideTop.length?`<h3>Capturas fora do Top 30</h3>
+      <ul class="rank-list">${outsideTop.map(row=>secretRankRow(row,'—')).join('')}</ul>`:'';
+    return unranked+`<ol class="rank-list">${list.map((row,i)=>section==='rarity'&&secret(row)?secretRankRow(row,i+1):section==='rarity'?`
       <li class="rank-row"><span class="rank-number">${i+1}</span>${avatar(row)}
         <div class="rank-description"><strong>${unitLabel(row)}</strong><small>${TIERS[CHARACTERS[row.id]?.tier-1]??''} · ${row.trait?escape(row.trait)+' · ':''}#${String(row.serial).padStart(3,'0')} · ${namedPlayer(row.player)}</small></div>${odds(row)}</li>`:`
-      <li class="rank-row"><span class="rank-number">${i+1}</span><div class="top-team">${row.units.map(avatar).join('')}</div>
-        <div class="rank-description">${namedPlayer(row.player)}<small>${row.units.map(unitLabel).join(' · ')}</small></div><strong class="power-value">${number.format(row.power)}</strong></li>`).join('')}</ol>`+outside;
+      <li class="rank-row"><span class="rank-number">${i+1}</span><div class="top-team">${row.units.map(unit=>secret(unit)?secretPortrait(unit):avatar(unit)).join('')}</div>
+        <div class="rank-description">${namedPlayer(row.player)}<small>${row.units.map(unit=>secret(unit)?escape(unit.name):unitLabel(unit)).join(' · ')}</small></div><strong class="power-value">${number.format(row.power)}</strong></li>`).join('')}</ol>`+outside;
   }
   function friendList(){
     if(!friends)return empty('Carregando amigos…');
@@ -307,9 +309,9 @@ export function createCommunity({spriteURL,onSession,onChallenge}){
       <div><span>Recorde na Torre</span><strong>${number.format(profile.towerCleared??0)} andares</strong></div></div>
       <div class="community-tabs"><button class="ghost" data-view="team" aria-pressed="${view==='team'}">Time atual</button>
       <button class="ghost" data-view="showcase" aria-pressed="${view==='showcase'}">Destaques</button></div>
-      ${view==='showcase'?'<p class="caption">Capturas com menor chance de obtenção e personagens Prime descobertos.</p>':''}
-      ${team.length?`<ul class="player-team">${team.map(unit=>unit.prime
-        ?`<li>${primePortrait(unit)}<div>${primeName(unit)}<small>Prime</small></div>${primeOdds(unit)}</li>`
+      ${view==='showcase'?'<p class="caption">Capturas com menor chance de obtenção e personagens raros já descobertos.</p>':''}
+      ${team.length?`<ul class="player-team">${team.map(unit=>secret(unit)
+        ?`<li>${secretPortrait(unit)}<div>${secretName(unit)}<small>${TIERS[secretTier(unit)-1]}</small></div>${secretOdds(unit)}</li>`
         :`<li>${avatar(unit)}<div><strong>${unitLabel(unit)}</strong>
       <small>Nv. ${unit.level}${unit.trait?' · '+escape(unit.trait):''} · #${String(unit.serial).padStart(3,'0')}</small></div>${odds(unit)}</li>`).join('')}</ul>`:empty('As primeiras capturas aparecerão em Destaques.')}
       ${!isMine?'<button class="primary" data-challenge>Duelo amistoso · sem pontos</button>':''}

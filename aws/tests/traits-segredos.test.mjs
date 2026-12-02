@@ -90,29 +90,31 @@ test('a arte privada que volta a carregar substitui o retrato de um resumo já a
   assert.equal(attempts,2);
 });
 
-test('Índice mostra sprites Prime só para o dono e usa silhuetas nos espaços restantes',async()=>{
+test('Índice revela personagens públicos sem contar capturas de outras contas',async()=>{
   const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8');
-  const code=app.slice(app.indexOf('function renderPrimeDex('),app.indexOf('function renderDex('));
+  const code=app.slice(app.indexOf('function renderSecretDex('),app.indexOf('function renderDex('));
   const runtime=vm.createContext({
-    PRIME_TIER:10,primeKnown:false,publicPrimes:[],esc:value=>value,state:{collection:[]},indexUids:[],
+    TIERS:[,,,,,,,, 'Singular','Prime'],publicSecrets:new Map(),esc:value=>value,state:{collection:[]},indexUids:[],
     CHARACTERS:{prime_tenchi:{tier:10}},
     img:sprite=>'<img src="'+sprite+'">',spriteFor:unit=>'ap-prime-tenchi',
     unitLabel:unit=>'Kami Tenchi',
   });
   vm.runInContext(code,runtime);
   const evaluate=code=>vm.runInContext(code,runtime);
-  assert.equal(evaluate('renderPrimeDex(indexUids)'),'');
-  evaluate('primeKnown=true');
-  const revealed=evaluate('renderPrimeDex(indexUids)');
+  assert.equal(evaluate('renderSecretDex(indexUids,10,false,3)'),'');
+  const revealed=evaluate('renderSecretDex(indexUids,10,true,3)');
   assert.match(revealed,/>Prime <small>0\/3<\/small>/);
   assert.doesNotMatch(revealed,/Kami Tenchi|ap-prime/);
-  evaluate('publicPrimes=[{id:"prime_tenchi",name:"Kami Tenchi",sprite:"ap-prime-tenchi"}]');
-  assert.equal((evaluate('renderPrimeDex(indexUids)').match(/class="silhouette"/g)??[]).length,3);
-  assert.doesNotMatch(evaluate('renderPrimeDex(indexUids)'),/Kami Tenchi|ap-prime/);
+  evaluate('publicSecrets.set("prime_tenchi",{id:"prime_tenchi",name:"Kami Tenchi",sprite:"ap-prime-tenchi",tier:10})');
+  const publicIndex=evaluate('renderSecretDex(indexUids,10,true,3)');
+  assert.match(publicIndex,/Kami Tenchi<\/strong><small>Não descoberto/);
+  assert.match(publicIndex,/>Prime <small>0\/3<\/small>/);
+  assert.equal((publicIndex.match(/class="silhouette"/g)??[]).length,2);
   evaluate('state.collection.push({id:"prime_tenchi",uid:"own"},{id:"prime_tenchi",uid:"copy"})');
-  assert.match(evaluate('renderPrimeDex(indexUids)'),/<img src="ap-prime-tenchi">.*Kami Tenchi.*2 na coleção/);
-  assert.equal((evaluate('renderPrimeDex([])').match(/class="silhouette"/g)??[]).length,2);
+  assert.match(evaluate('renderSecretDex(indexUids,10,true,3)'),/<img src="ap-prime-tenchi">.*Kami Tenchi.*2 na coleção/);
   assert.equal(runtime.indexUids.join(','),'own');
+  evaluate('state.dex={normal:["prime_tenchi"]};state.collection=[]');
+  assert.match(evaluate('renderSecretDex([],10,true,3)'),/Já descoberto · 0 cópias/);
 });
 
 test('cutscene pendente abre após captura e pode ser retomada após falha',async()=>{

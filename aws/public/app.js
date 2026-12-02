@@ -32,8 +32,8 @@ let preferences={motion:true,numbers:true,towerResultOnly:false,expeditionResult
 try{preferences={...preferences,...JSON.parse(localStorage.getItem('nexus.display')||'{}')};}catch{}
 document.documentElement.dataset.motion=preferences.motion?'on':'off';
 
-const hiddenCards=new Map(), hiddenArt=new Map(), publicPrimeArt=new Set();
-const spriteURL = name => hiddenArt.get(name)??(publicPrimeArt.has(name)?'/api/private-art/'+encodeURIComponent(name):`art/${name}.png`);
+const hiddenCards=new Map(), hiddenArt=new Map(), publicSecretArt=new Set();
+const spriteURL = name => hiddenArt.get(name)??(publicSecretArt.has(name)?'/api/private-art/'+encodeURIComponent(name):`art/${name}.png`);
 function refreshPrivatePortraits(loaded){
   for(const image of document.querySelectorAll('img[data-private-portrait]')){
     const url=loaded.get(image.dataset.privatePortrait);
@@ -125,10 +125,11 @@ function playerSquad(){
 function friendlyRival(profile){
   const captain=CHARACTERS[profile.leaderId];
   const team=profile.team.flatMap(unit=>{
-    if(!unit.prime)return [unit.rival??fighter(unit,undefined,captain)];
+    if(!unit.prime&&!unit.secret)return [unit.rival??fighter(unit,undefined,captain)];
     if(!unit.rival||!unit.kit)return [];
-    publicPrimeArt.add(unit.portrait);
-    collectedPrimeKits[unit.rival.kind]=unit.kit;
+    publicSecretArt.add(unit.portrait);
+    const kits=unit.prime?collectedPrimeKits:collectedSingularKits;
+    kits[unit.rival.kind]=unit.kit;
     return [unit.rival];
   });
   return {name:profile.name,team};
@@ -887,7 +888,8 @@ async function sellRarity(){
   updateRaritySale();
 }
 function lockButton(u){return `<button class="ghost" data-lock-copy="${u.uid}" aria-pressed="${!!u.locked}">${u.locked?'Destrancar':'Trancar'}</button>`;}
-let singularKnown=false,primeKnown=false,rarityCheckAt=0;
+let singularKnown=false,primeKnown=false,singularTotal=0,rarityCheckAt=0;
+const publicSecrets=new Map();
 const rarityTabs=['indice','configuracoes','colecao','guia'];
 function singularRevealed(){
   return singularKnown||Boolean(state.singularDiscovered&&(community?.ready()||location.protocol==='file:'));
@@ -901,24 +903,43 @@ async function refreshRarityDiscoveries(){
   try{
     const response=await fetch('/api/discoveries');
     if(!response.ok)return;
-    const {singular,prime}=await response.json();
-    const changed=(!singularKnown&&singular===true)||(!primeKnown&&prime===true);
+    const {singular,prime,singularTotal:total,singularCards=[],primeCards=[]}=await response.json();
+    let changed=(!singularKnown&&singular===true)||(!primeKnown&&prime===true)||Number.isInteger(total)&&total!==singularTotal;
     singularKnown||=singular===true;
     primeKnown||=prime===true;
+    if(Number.isInteger(total))singularTotal=total;
+    for(const [tier,cards] of [[9,singularCards],[PRIME_TIER,primeCards]]){
+      for(const card of cards){
+        if(publicSecrets.get(card.id)?.sprite!==card.sprite)changed=true;
+        publicSecrets.set(card.id,{...card,tier});
+        publicSecretArt.add(card.sprite);
+      }
+    }
     if(changed&&rarityTabs.includes(tab))renderPanel();
   }catch{/* A consulta será repetida enquanto o Índice estiver aberto. */}
 }
-function renderPrimeDex(indexUids){
-  const owned=state.collection.filter(unit=>CHARACTERS[unit.id]?.tier===PRIME_TIER);
-  if(!primeKnown&&!owned.length)return '';
-  const byId=Map.groupBy(owned,unit=>unit.id);
-  const ownedCards=[...byId.values()].map(([unit,...copies])=>{
-    indexUids.push(unit.uid);
-    return `<button type="button" class="dex-card">${img(spriteFor(unit))}<strong>${unitLabel(unit)}</strong><small>${copies.length+1} na coleção</small></button>`;
-  }).join('');
+function renderSecretDex(indexUids,tier,known,total){
+  const byId=Map.groupBy(state.collection.filter(unit=>CHARACTERS[unit.id]?.tier===tier),unit=>unit.id);
+  if(!known&&!byId.size)return '';
+  const cards=[];
+  const personallySeen=id=>state.dex?.normal?.includes(id)||state.dex?.shiny?.includes(id)||byId.has(id);
+  const announced=[...publicSecrets.values()].filter(card=>card.tier===tier);
+  const ids=new Set([...announced.map(card=>card.id),...byId.keys()]);
+  for(const id of ids){
+    const copies=byId.get(id);
+    if(copies){
+      const [unit]=copies;
+      indexUids.push(unit.uid);
+      cards.push(`<button type="button" class="dex-card">${img(spriteFor(unit))}<strong>${unitLabel(unit)}</strong><small>${copies.length} na coleção</small></button>`);
+    }else{
+      const card=publicSecrets.get(id);
+      cards.push(`<div class="dex-card missing">${img(card.sprite)}<strong class="rar-name rarity-${tier}">${esc(card.name)}</strong><small>${personallySeen(id)?'Já descoberto · 0 cópias':'Não descoberto'}</small></div>`);
+    }
+  }
+  const count=Math.max(total,ids.size);
+  const seen=[...ids].filter(personallySeen).length;
   const placeholder='<div class="dex-card missing"><img class="silhouette" src="art/fighter.png" alt=""><strong>???</strong><small>Não descoberto</small></div>';
-  const cards=ownedCards+placeholder.repeat(Math.max(0,3-byId.size));
-  return `<section class="card dex-group" data-dex-tier="${PRIME_TIER}"><h3 class="rar-name rarity-${PRIME_TIER}">Prime <small>${byId.size}/3</small></h3><div class="dex-grid">${cards}</div></section>`;
+  return `<section class="card dex-group" data-dex-tier="${tier}"><h3 class="rar-name rarity-${tier}">${TIERS[tier-1]} <small>${seen}/${count}</small></h3><div class="dex-grid">${cards.join('')+placeholder.repeat(count-ids.size)}</div></section>`;
 }
 function renderDex(panel){
   const {characters,traits,totals}=dexSummary(state);
@@ -936,7 +957,7 @@ function renderDex(panel){
       return `<div class="mastery-uni ${done?'complete':''}"><header><strong>${esc(u.universe)}</strong><span>${u.seen}/${u.total}${done?' · +5%':''}</span></header><div class="meter"><i style="width:${pct}%"></i></div></div>`;
     }).join('')}</div></article>`;
   const indexUids=[];
-  const groups=TIERS.slice(0,9).map((tier,i)=>{
+  const groups=TIERS.slice(0,8).map((tier,i)=>{
     const list=characters.filter(c=>c.tier===i+1);
     const cards=list.map(c=>{
       if(!c.count)return `<div class="dex-card missing"><img class="silhouette" src="art/fighter.png" alt=""><strong>???</strong><small>${c.seen?'Já descoberto · 0 cópias':'Não descoberto'}</small></div>`;
@@ -944,10 +965,9 @@ function renderDex(panel){
       indexUids.push(u.uid);
       return `<button type="button" class="dex-card">${img(spriteFor(u))}<strong>${unitLabel(u)}</strong><small>${c.count} na coleção · ${c.normal?'Normal':''}${c.normal&&c.shiny?' / ':''}${c.shiny?'Shiny':''}</small><small>${c.worlds.length?'Chance dobrada em '+c.worlds.join(', '):'Mesma chance em todos os mundos'}</small></button>`;
     }).join('');
-    const reveal=i!==8||singularRevealed();
-    return `<section class="card dex-group" data-dex-tier="${i+1}"><h3 class="${reveal?`rar-name rarity-${i+1}`:''}">${reveal?tier:'???'} <small>${list.filter(c=>c.count).length}/${list.length}</small></h3><div class="dex-grid">${cards}</div></section>`;
+    return `<section class="card dex-group" data-dex-tier="${i+1}"><h3 class="rar-name rarity-${i+1}">${tier} <small>${list.filter(c=>c.count).length}/${list.length}</small></h3><div class="dex-grid">${cards}</div></section>`;
   }).join('');
-  panel.innerHTML=`${masteryCard}<article class="card"><h2>Índice de personagens</h2><p>Todos os ${totals.totalChars} personagens podem aparecer em encontros comuns de qualquer mundo. Dentro da mesma raridade, cada personagem do universo local tem o dobro da chance de um visitante.</p><p>${owned}/${totals.totalChars} na coleção · ${totals.seenChars} descobertos · ${totals.shinyChars} variantes Shiny descobertas</p></article>${groups}${renderPrimeDex(indexUids)}<details class="card"><summary>Traits descobertas · ${totals.seenTraits}/${totals.totalTraits}</summary><p>${traits.filter(t=>t.seen).map(t=>t.name).join(' · ')||'Nenhuma trait descoberta.'}</p></details>`;
+  panel.innerHTML=`${masteryCard}<article class="card"><h2>Índice de personagens</h2><p>Todos os ${totals.totalChars} personagens podem aparecer em encontros comuns de qualquer mundo. Dentro da mesma raridade, cada personagem do universo local tem o dobro da chance de um visitante.</p><p>${owned}/${totals.totalChars} na coleção · ${totals.seenChars} descobertos · ${totals.shinyChars} variantes Shiny descobertas</p></article>${groups}${renderSecretDex(indexUids,9,singularRevealed(),singularTotal)}${renderSecretDex(indexUids,PRIME_TIER,primeKnown,3)}<details class="card"><summary>Traits descobertas · ${totals.seenTraits}/${totals.totalTraits}</summary><p>${traits.filter(t=>t.seen).map(t=>t.name).join(' · ')||'Nenhuma trait descoberta.'}</p></details>`;
   panel.querySelectorAll('.dex-grid button.dex-card').forEach((button,index)=>indexProfiles.set(button,indexUids[index]));
 }
 async function reviewBatch(){

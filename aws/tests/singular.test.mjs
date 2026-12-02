@@ -65,8 +65,10 @@ test('uma derrota mantém o segredo e capturas simultâneas revelam a raridade c
   const recruited=synced.state.collection.find(unit=>unit.id===ids[0]);
   const peerRecruited=peerSynced.state.collection.find(unit=>unit.id===ids[0]);
   assert.deepEqual([recruited.serial,peerRecruited.serial].sort((a,b)=>a-b),[1,2]);
-  assert.deepEqual(await request('/api/discoveries'),[200,{singular:true}]);
+  assert.deepEqual(await request('/api/discoveries'),[200,{singular:true,singularTotal:6,
+    singularCards:[{id:ids[0],name:'DIO Over Heaven',sprite:'ap-dio-over-heaven'}]}]);
   const [sold]=await request('/api/game',{action:{type:'sell',uid:recruited.uid}},account.token);
   assert.equal(sold,200);
-  assert.deepEqual(await request('/api/discoveries'),[200,{singular:true}]);
+  assert.deepEqual(await request('/api/discoveries'),[200,{singular:true,singularTotal:6,
+    singularCards:[{id:ids[0],name:'DIO Over Heaven',sprite:'ap-dio-over-heaven'}]}]);
 });
