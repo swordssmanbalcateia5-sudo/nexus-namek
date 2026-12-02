@@ -6,9 +6,13 @@ After=network.target
 Type=simple
 User=alca
 Group=alca
-WorkingDirectory=/opt/alca-rng
-ExecStart=/usr/bin/node --env-file=/opt/alca-rng/.env /opt/alca-rng/server/index.js
+# Cada build fica em /opt/alca-rng/releases/<build>; current aponta para a ativa.
+# O deploy/atualizar.sh troca o link e reinicia. O .env fica fora das releases.
+WorkingDirectory=/opt/alca-rng/current
+ExecStart=/usr/bin/node --env-file=/opt/alca-rng/.env /opt/alca-rng/current/server/index.js
 Restart=on-failure
+# O servidor encerra as conexões em até 10 s no SIGTERM; o Caddy segura as requisições no intervalo.
+TimeoutStopSec=20
 UMask=0077
 
 [Install]
