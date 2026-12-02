@@ -6312,6 +6312,8 @@ function changeTraitSlot(state,action){
     if(!slots[slot].length||slot===(unit.activeSlot??0))return false;
     unit.activeSlot=slot;
   }
+  if(unit.odds>0&&!unit.traitSlots&&Object.hasOwn(unit,'trait')&&!Object.hasOwn(unit,'captureTrait'))
+    unit.captureTrait=unit.trait;
   unit.traitSlots=slots;
   const active=slots[unit.activeSlot??0];
   unit.trait=active[0]??null;
@@ -6387,6 +6389,26 @@ function recruitTrait(random,boost=0){
   const weight=t=>(isEpicTrait(t)?1+boost:1)/t.odds;
   const probability=trait?weight(trait):Math.max(.05,1-TRAITS.reduce((sum,t)=>sum+weight(t),0));
   return {name:trait?.name??null,probability};
+}
+const baseTraitChances=new Map(TRAITS.map(trait=>[trait.name,1/trait.odds]));
+baseTraitChances.set(null,Math.max(.05,1-TRAITS.reduce((sum,trait)=>sum+1/trait.odds,0)));
+// A chance-base é condicional a um recruta, com peso igual por personagem da raridade.
+function rarityReference(unit){
+  if(!Number.isFinite(unit.odds)||unit.odds<=0)return null;
+  const card=CHARACTERS[unit.id];
+  if(!card)return null;
+  const {tier}=card;
+  const count=recruitPools[tier-1]?.length;
+  if(!count)return null;
+  const prime=tier===PRIME_TIER;
+  const tierChance=prime?PRIME_CHANCE:chanceByTier[tier-1]-(tier===chanceByTier.length?PRIME_CHANCE:0);
+  const shinyChance=tier>=7&&!prime?.10:.05;
+  const hasOriginal=Object.hasOwn(unit,'captureTrait');
+  const original=hasOriginal?unit.captureTrait:unit.trait;
+  const chance=baseTraitChances.get(TRAIT_MIGRATION[original]??original);
+  const traitKnown=(hasOriginal||(!unit.traitSlots&&Object.hasOwn(unit,'trait')))&&chance!==undefined;
+  const traitChance=traitKnown?chance:1;
+  return {odds:Math.round(count/(tierChance*(unit.shiny?shinyChance:1-shinyChance)*traitChance)),traitKnown};
 }
 function recruitWeights(rarePercent){
   const base=UPGRADES.rastreio.values[0];
@@ -7128,6 +7150,7 @@ function recordDex(state,unit){
   }
 }
 function settleCapture(state,unit){
+  unit.captureTrait=unit.trait??null;
   if(CHARACTERS[unit.id].tier===PRIME_TIER||!saleMatches(state.autoSell,unit,state.collection)){
     addCapture(state,unit);
     return null;
@@ -7591,7 +7614,7 @@ function applyGameAction(state,action,now,confirmedSale=null){
     default: return false;
   }
 }
-return {AREAS,BOSS,WORLDS,worldOf,levelCap,COLORS,TIERS,spriteFor,CHARACTERS,SKILL_EFFECTS,TRAIT_MIGRATION,TRAITS,UPGRADES,xpFor,levelAt,xpProgress,maxLevel,readyForBoss,upgradeLevel,waitFor,buyUpgrade,fresh,MAX_STARS,TRAIT_PITY_LIMIT,PRESET_SLOTS,PRESET_LABELS,RAID_MILESTONES,WORLD_BOSS_MILESTONES,TOWER_AFFIXES,WEEKLY_TOWER_FLOORS,WEEKLY_TOWER_RULES,raidClaims,worldBossClaims,grantItems,awakenCost,dexMastery,slotTraits,loadoutChance,fighter,recruitRates,rollRecruit,SALE_PRICES,RECOVERY_MS,readyAt,makeBattle,saleSettings,describeAutoSell,advance,AWAY_THRESHOLD,AFK_ENCOUNTER_LIMIT,advanceWithPresence,startExploration,TOWER_LIMIT,towerPrize,towerAffix,raidToday,weeklyTowerToday,towerEnemies,weeklyTowerEnemies,challenge,formationSlots,formationCost,equip,unitPower,formationPower,projectedPower,leaderApplies,applyFormationPreset,autoFormation,dexSummary,canSellUnit,duplicateSellCandidates,raritySellCandidates,raritySaleSnapshot,sellUnit,goldShopPrice,resolveDefenseSquad,applyGameAction,xpTo,recruitPools,settleCapture,recruitTrait};
+return {AREAS,BOSS,WORLDS,worldOf,levelCap,COLORS,TIERS,spriteFor,CHARACTERS,SKILL_EFFECTS,TRAIT_MIGRATION,TRAITS,UPGRADES,xpFor,levelAt,xpProgress,maxLevel,readyForBoss,upgradeLevel,waitFor,buyUpgrade,fresh,MAX_STARS,TRAIT_PITY_LIMIT,PRESET_SLOTS,PRESET_LABELS,RAID_MILESTONES,WORLD_BOSS_MILESTONES,TOWER_AFFIXES,WEEKLY_TOWER_FLOORS,WEEKLY_TOWER_RULES,raidClaims,worldBossClaims,grantItems,awakenCost,dexMastery,slotTraits,loadoutChance,fighter,recruitRates,rollRecruit,rarityReference,SALE_PRICES,RECOVERY_MS,readyAt,makeBattle,saleSettings,describeAutoSell,advance,AWAY_THRESHOLD,AFK_ENCOUNTER_LIMIT,advanceWithPresence,startExploration,TOWER_LIMIT,towerPrize,towerAffix,raidToday,weeklyTowerToday,towerEnemies,weeklyTowerEnemies,challenge,formationSlots,formationCost,equip,unitPower,formationPower,projectedPower,leaderApplies,applyFormationPreset,autoFormation,dexSummary,canSellUnit,duplicateSellCandidates,raritySellCandidates,raritySaleSnapshot,sellUnit,goldShopPrice,resolveDefenseSquad,applyGameAction,xpTo,recruitPools,settleCapture,recruitTrait};
 })();
 const {advance,advanceWithPresence,applyGameAction,raritySellCandidates,raritySaleSnapshot,fighter,fresh,CHARACTERS,dexMastery,resolveDefenseSquad,WORLD_BOSS_MILESTONES,worldBossClaims,AFK_ENCOUNTER_LIMIT,recruitPools} =game;
 const {dailyCycle,weeklyCycle,arenaLeague,DEFAULT_PROFILE,appearancePatch,canEquipBackground,PROFILE_BODY_LIMIT,GIFT_GOLD} =communityRules;
@@ -7600,7 +7623,7 @@ class ApiError extends Error {
   constructor(status,message,code){super(message);this.status=status;this.code=code;}
 }
 function reject(status,message,code){throw new ApiError(status,message,code);}
-const BUILD='nexus-namek-96';
+const BUILD='nexus-namek-97';
 const MAX_OBSERVATION_AGE=30000;
 const RANKINGS_TTL=15000;
 const rankingsCache=new WeakMap();
@@ -7792,7 +7815,7 @@ function summarize(unit,mastery=null){
   const stats=fighter(unit,undefined,null,false,mastery);
   const power=['hp','attack','magic','defense','resistance','speed'].reduce((sum,k)=>sum+stats[k],0);
   return {id:unit.id,xp:unit.xp,stars:unit.stars??0,name:CHARACTERS[unit.id].name,level:stats.level,shiny:unit.shiny,
-    trait:unit.trait,traitSlots:unit.traitSlots,activeSlot:unit.activeSlot,nen:unit.nen===true,serial:unit.serial,odds:unit.odds,oddsBasis:unit.oddsBasis,power};
+    trait:unit.trait,traitSlots:unit.traitSlots,activeSlot:unit.activeSlot,nen:unit.nen===true,serial:unit.serial,odds:unit.odds,oddsBasis:unit.oddsBasis,power,rarityReference:game.rarityReference(unit)};
 }
 function rankedUnits(collection,mastery=null){
   const units=collection.map(u=>summarize(u,mastery));
@@ -8205,6 +8228,24 @@ async function sync(db,id,body,recoveryBatch,recoveryBudgetMs,rareAlerts,automat
     now,player:publicPlayer(row),entries:entries.slice(-25).map(clientEntry),
     offline:{total:entries.length,wins:entries.filter(e=>e.won).length,gold:entries.reduce((sum,e)=>sum+e.gold,0),recruits:entries.filter(e=>e.recruit).length}};
 }
+function captureIndex(state){
+  const units=new Map(state.collection.map(unit=>[unit.uid,unit]));
+  for(const entry of state.log??[]){
+    const unit=entry.recruit??entry.sold;
+    if(unit?.uid)units.set(unit.uid,unit);
+  }
+  const run=state.expedition?.run;
+  for(const entry of run?.recruits??[]){
+    if(entry.unit?.uid)units.set(entry.unit.uid,entry.unit);
+  }
+  if(run?.replay?.recruit?.uid)units.set(run.replay.recruit.uid,run.replay.recruit);
+  return units;
+}
+function referenceForRecord(unit,records){
+  if(unit.rarityReference)return unit.rarityReference;
+  const original=records?.get(unit.capture);
+  return game.rarityReference(original?.id===unit.id?{...original,odds:unit.odds}:unit);
+}
 async function publicSecretProfile(db,request,id,url){
   const shiny=url.searchParams.get('shiny')==='1';
   if(!isHiddenCard(id)||!await db.prepare('SELECT 1 FROM nexus_prime_reveals WHERE character=? AND shiny>=? LIMIT 1').bind(id,shiny?1:0).first())
@@ -8233,21 +8274,23 @@ function publicSecretPortrait(character,shiny){
       ...(card.tier===PRIME_TIER?{prime:true}:{secret:true,tier:card.tier})}
     :{};
 }
-async function profileShowcase(db,id,stored){
+async function profileShowcase(db,id,stored,state){
   const {results}=await db.prepare(`SELECT v.character,v.shiny,v.uid AS capture,max(r.odds) AS odds
     FROM nexus_prime_reveals v
     LEFT JOIN nexus_prime_records r ON r.player=v.player AND r.uid=v.uid
     WHERE v.player=?
     GROUP BY v.character,v.shiny ORDER BY odds DESC,v.character,v.shiny`).bind(id).all();
-  const revealed=results.filter(row=>isHiddenCard(row.character)).map(({character,shiny,odds,capture})=>({
-    shiny,capture,...publicSecretPortrait(character,shiny),
-    ...(odds>0&&{odds,oddsBasis:'recruitable'}),
-  }));
+  const records=results.length?captureIndex(state):null;
+  const revealed=results.filter(row=>isHiddenCard(row.character)).map(({character,shiny,odds,capture})=>{
+    const unit={shiny,capture,...publicSecretPortrait(character,shiny),...(odds>0&&{odds,oddsBasis:'recruitable'})};
+    return {...unit,rarityReference:referenceForRecord(unit,records)};
+  });
   const unranked=revealed.filter(unit=>!unit.odds).slice(0,5);
   const ranked=[...stored.filter(unit=>!isHiddenCard(unit.id)),...revealed.filter(unit=>unit.odds)]
     .sort((a,b)=>(b.odds??0)-(a.odds??0));
   const highlights=ranked.slice(0,5-unranked.length);
-  return [...highlights,...unranked,...revealed.filter(unit=>unit.odds&&!highlights.includes(unit))];
+  return [...highlights,...unranked,...revealed.filter(unit=>unit.odds&&!highlights.includes(unit))]
+    .map(unit=>({...unit,rarityReference:referenceForRecord(unit)}));
 }
 async function publicSecretVariants(db){
   const {results}=await db.prepare('SELECT character,max(shiny) AS shiny FROM nexus_prime_reveals GROUP BY character ORDER BY character').all();
@@ -8275,7 +8318,7 @@ async function profile(db,id){
   const state=JSON.parse(row.game);
   const appearance=JSON.parse(row.appearance);
   if(!canEquipBackground(appearance.background,row.code))appearance.background=DEFAULT_PROFILE.background;
-  const [revealed,showcase]=await Promise.all([publicSecretVariants(db),profileShowcase(db,id,JSON.parse(row.rare_units))]);
+  const [revealed,showcase]=await Promise.all([publicSecretVariants(db),profileShowcase(db,id,JSON.parse(row.rare_units),state)]);
   const {team,leaderId}=publicFormation(state.collection,state.team,state.leader,revealed);
   return {...publicPlayer(row),appearance,playMs:row.play_ms,encounters:state.wins+state.losses,towerCleared:state.towerCleared??0,leaderId,team,showcase};
 }
@@ -8496,13 +8539,21 @@ async function rankings(db){
       WHERE json_extract(game,'$.raid.day')=? AND score>0 ORDER BY score DESC,id LIMIT 30`).bind(dailyCycle().day),
     scoreBoard(db,'tower',30),scoreBoard(db,'arena',30)
   ]);
+  const rows=rarity.results.map(row=>({...row,unit:JSON.parse(row.unit)}));
+  const owners=[...new Set(rows.filter(row=>row.unit.character&&row.unit.odds).map(row=>row.id))];
+  const histories=new Map();
+  if(owners.length){
+    const {results}=await db.prepare('SELECT id,game FROM nexus_players WHERE id IN (SELECT value FROM json_each(?))').bind(JSON.stringify(owners)).all();
+    for(const row of results)histories.set(row.id,captureIndex(JSON.parse(row.game)));
+  }
   const revealed=await publicSecretVariants(db);
   const data={arena:arena.results.map(r=>({...r,league:arenaLeague(r.score).name})),raid:raid.results,tower:tower.results,power:power.results.map(({id,name,power,top_units})=>({player:{id,name},power,units:JSON.parse(top_units).flatMap(u=>!isHiddenCard(u.id)?[u]:
-      revealed.has(u.id)&&(!u.shiny||revealed.get(u.id))?[{...u,...publicSecretPortrait(u.id,u.shiny)}]:[])})),
-    rarity:rarity.results.flatMap(({id,name,unit,outside_top})=>{
-      const {character,...row}=JSON.parse(unit);
+      revealed.has(u.id)&&(!u.shiny||revealed.get(u.id))?[{...u,...publicSecretPortrait(u.id,u.shiny),rarityReference:referenceForRecord(u)}]:[])})),
+    rarity:rows.flatMap(({id,name,unit,outside_top})=>{
+      const {character,...row}=unit;
       if(isHiddenCard(row.id))return [];
-      return [{...row,...publicSecretPortrait(character,row.shiny),...(outside_top&&{outsideTop:true}),player:{id,name}}];
+      const entry={...row,...publicSecretPortrait(character,row.shiny),...(outside_top&&{outsideTop:true}),player:{id,name}};
+      return [{...entry,rarityReference:referenceForRecord(entry,histories.get(id))}];
     })};
   rankingsCache.set(db,{at:now,data});
   return data;

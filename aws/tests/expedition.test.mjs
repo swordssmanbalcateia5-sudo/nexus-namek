@@ -153,7 +153,7 @@ test('Expedição salva tentativa, protege recompensa contra reenvio e preserva 
     headers:{Authorization:'Bearer '+token},
   }),{NEXUS_DB:db}).then(r=>r.json());
   assert.deepEqual(rankings.rarity.filter(row=>row.prime),[{
-    prime:true,id:replay.recruit.id,capture:replay.recruit.uid,shiny:0,name:'Zeno',portrait:'ap-prime-zeno',odds:replay.recruit.odds,oddsBasis:'recruitable',player:{id:auth.player.id,name:auth.player.name},
+    prime:true,id:replay.recruit.id,capture:replay.recruit.uid,shiny:0,rarityReference:{odds:80052860,traitKnown:true},name:'Zeno',portrait:'ap-prime-zeno',odds:replay.recruit.odds,oddsBasis:'recruitable',player:{id:auth.player.id,name:auth.player.name},
   }]);
   assert.doesNotMatch(JSON.stringify(rankings),/prime_truth|prime_tenchi|ap-prime-(truth|tenchi)/);
   assert.equal(state.ballSequence,saved.ballSequence);

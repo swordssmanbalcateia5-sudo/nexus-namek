@@ -990,6 +990,8 @@ function changeTraitSlot(state,action){
     if(!slots[slot].length||slot===(unit.activeSlot??0))return false;
     unit.activeSlot=slot;
   }
+  if(unit.odds>0&&!unit.traitSlots&&Object.hasOwn(unit,'trait')&&!Object.hasOwn(unit,'captureTrait'))
+    unit.captureTrait=unit.trait;
   unit.traitSlots=slots;
   const active=slots[unit.activeSlot??0];
   unit.trait=active[0]??null;
@@ -1059,6 +1061,26 @@ function pickTrait(random,qualityBoost=0){
   let p=random();
   for(const t of TRAITS){p-=mult(t)/t.odds;if(p<0)return t;}
   return null;
+}
+const baseTraitChances=new Map(TRAITS.map(trait=>[trait.name,1/trait.odds]));
+baseTraitChances.set(null,Math.max(.05,1-TRAITS.reduce((sum,trait)=>sum+1/trait.odds,0)));
+// A chance-base é condicional a um recruta, com peso igual por personagem da raridade.
+export function rarityReference(unit){
+  if(!Number.isFinite(unit.odds)||unit.odds<=0)return null;
+  const card=CHARACTERS[unit.id];
+  if(!card)return null;
+  const {tier}=card;
+  const count=recruitPools[tier-1]?.length;
+  if(!count)return null;
+  const prime=tier===PRIME_TIER;
+  const tierChance=prime?PRIME_CHANCE:chanceByTier[tier-1]-(tier===chanceByTier.length?PRIME_CHANCE:0);
+  const shinyChance=tier>=7&&!prime?.10:.05;
+  const hasOriginal=Object.hasOwn(unit,'captureTrait');
+  const original=hasOriginal?unit.captureTrait:unit.trait;
+  const chance=baseTraitChances.get(TRAIT_MIGRATION[original]??original);
+  const traitKnown=(hasOriginal||(!unit.traitSlots&&Object.hasOwn(unit,'trait')))&&chance!==undefined;
+  const traitChance=traitKnown?chance:1;
+  return {odds:Math.round(count/(tierChance*(unit.shiny?shinyChance:1-shinyChance)*traitChance)),traitKnown};
 }
 function recruitWeights(rarePercent){
   const base=UPGRADES.rastreio.values[0];
@@ -1299,7 +1321,7 @@ function settle(state,battle){
       const key=id+(shiny?'-shiny':'');
       const serial=1+(state.serials?.[key]??state.collection.reduce((max,c)=>c.id===id&&!!c.shiny===!!shiny?Math.max(max,c.serial):max,0));
       (state.serials??={})[key]=serial;
-      const copy={...battle.recruit,uid:`catch-${state.index}`,xp:xpTo(Math.min(levelCap(state),battle.level)),serial};
+      const copy={...battle.recruit,captureTrait:battle.recruit.trait??null,uid:`catch-${state.index}`,xp:xpTo(Math.min(levelCap(state),battle.level)),serial};
       recordDex(state,copy);
       const tier=CHARACTERS[id].tier;
       if(tier!==PRIME_TIER&&saleMatches(state.autoSell,copy,state.collection)){

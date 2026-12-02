@@ -18,7 +18,7 @@ import {paintTranscendentes} from './arena-fx.js';
 import * as legacyDuel from './duel-v1.js';
 import {finishDuel,collisionBonus,collisionPower,createDuel,stepDuel,bossKits,BOSS_FINISH_FX} from './duel.js';
 import {createCommunity} from './community.js';
-import {battleRewards} from './game.js';
+import {battleRewards,rarityReference} from './game.js';
 
 import {isUnreadableCampaign,saveKey,readCampaign,writeCampaign,packCampaign,unpackCampaign} from './save.js';
 const $ = selector=>document.querySelector(selector);
@@ -1036,6 +1036,7 @@ function renderProfile(){
     return false;
   }
   const general=!!definition&&!publicUnit.hasSnapshot;
+  const rarity=unit.rarityReference??rarityReference(unit);
   const inTeam=!publicUnit&&state.team.includes(unit.uid);
   const mastery=publicUnit?null:dexMastery(state);
   const stats=fighter(unit,undefined,inTeam?card(state.leader):null,false,mastery,definition);
@@ -1092,7 +1093,8 @@ function renderProfile(){
       ${!publicUnit&&names.includes('Voto de Nen')?`<button class="ghost" data-nen="${unit.uid}" ${inTeam&&!unit.nen&&formationCost(state)>=4?'disabled':''}>${unit.nen?'Desativar Última Aposta':inTeam&&formationCost(state)>=4?'Libere uma vaga para ativar':'Ativar Última Aposta'}</button>`:''}
       ${bonuses.length?`<ul>${bonuses.map(bonus=>`<li>${bonus}</li>`).join('')}</ul>`:''}
     </section>`}
-    <section class="card"><h3>Recrutamento</h3><p>${unit.odds?`1 em ${int.format(unit.odds)} ${unit.oddsBasis==='recruitable'?'recrutáveis':'encontros comuns (registro anterior)'}`:definition?'Chance não registrada':'Integrante inicial'}</p>
+    <section class="card"><h3>Recrutamento</h3><p>${rarity?`1 em ${int.format(rarity.odds)} recrutáveis · raridade base`:definition||unit.odds?'Raridade base indisponível':'Integrante inicial'}</p>
+      ${rarity?`<p class="caption">Referência sem Sorte, upgrades, região ou modo de jogo.${rarity.traitKnown?' Inclui a Trait da captura.':' Trait original indisponível. O valor considera o personagem e a variante.'}</p>`:''}
       ${unit.shiny?'<p class="caption">Shiny concede +12% a PV, Ataque, Magia, Defesa e Resistência.</p>':''}
     </section>
   </div>`;
@@ -2017,7 +2019,7 @@ async function openSecretUnit(button){
     publicSecretArt.add(definition.portrait);
     publicUnit={xp:0,...snapshot,id:definition.card.id,shiny:!!candidate.shiny,definition,
       hasSnapshot:!!snapshot,odds:odds??candidate.odds??snapshot?.odds,
-      oddsBasis:candidate.oddsBasis??snapshot?.oddsBasis};
+      oddsBasis:candidate.oddsBasis??snapshot?.oddsBasis,rarityReference:candidate.rarityReference??snapshot?.rarityReference};
     profileUid=null;profileOpener=button;
     if(renderProfile()&&!$('#character-profile').open)$('#character-profile').showModal();
   }catch(error){if(request===profileRequest&&section===tab)note(error.message);}

@@ -1,7 +1,7 @@
 import {authoritative} from './private-test-catalog.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {CHARACTERS,fresh,makeBattle,advance,buyUpgrade,recruitRates,rollRecruit,waitFor} from '../public/game.js';
+import {CHARACTERS,fresh,makeBattle,advance,buyUpgrade,recruitRates,rollRecruit,rarityReference,waitFor} from '../public/game.js';
 
 test('Ritmo mantém uma espera mínima de cinco segundos com todos os upgrades',()=>{
   const state=fresh(1000,7);
@@ -85,6 +85,23 @@ test('a chance de encontrar um recruta não entra na raridade registrada',()=>{
   assert.equal(low.oddsBasis,'recruitable');
   assert.deepEqual(recruit(.5,0),low);
   assert.ok(recruit(1,0).odds<low.odds);
+});
+
+test('a raridade base ignora bônus e preserva a Trait da captura',()=>{
+  const recruit=(luck,region,rastreio,brilho,sintonia)=>{
+    const rolls=[0,.001,0,.01,0];
+    return rollRecruit(()=>rolls.shift(),luck,region,rastreio,brilho,sintonia);
+  };
+  const base=recruit(.1,'Dragon Ball',16,0,0);
+  const boosted=recruit(1,'One Piece',45,.5,.5);
+  assert.deepEqual([boosted.id,boosted.shiny,boosted.trait],[base.id,base.shiny,base.trait]);
+  assert.notEqual(boosted.odds,base.odds);
+  assert.deepEqual(rarityReference(boosted),rarityReference(base));
+  assert.deepEqual(authoritative.game.rarityReference(base),rarityReference(base));
+  const reroll={...base,trait:'Kaidō',traitSlots:[['Kaidō'],[]]};
+  assert.equal(rarityReference(reroll).traitKnown,false);
+  assert.deepEqual(rarityReference({...reroll,captureTrait:base.trait}),rarityReference(base));
+  assert.ok(rarityReference(base).odds>rarityReference({...base,shiny:false}).odds);
 });
 
 test('XP cresce com o encontro e mantém os níveis e limites existentes',()=>{

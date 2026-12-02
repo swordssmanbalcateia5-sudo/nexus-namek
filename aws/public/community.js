@@ -1,5 +1,5 @@
 import {unitLabel} from './unit-label.js';
-import {CHARACTERS,TIERS,COLORS,spriteFor} from './game.js';
+import {CHARACTERS,TIERS,COLORS,spriteFor,rarityReference} from './game.js';
 import {DAILY_ZONE,GIFT_GOLD,canEquipBackground,PROFILE_OPTIONS,PROFILE_WORLDS,AVATAR_SIZE,rarityLabel} from './community-rules.js';
 
 const tokenKey='nexus.community.access';
@@ -17,8 +17,13 @@ function playTime(ms){
   return `${Math.floor(minutes/60)} h ${minutes%60} min`;
 }
 function odds(unit){
-  return unit.odds?`<strong class="rarity-value" title="1 em ${number.format(unit.odds)} ${unit.oddsBasis==='recruitable'?'recrutáveis':'encontros comuns (registro anterior)'}">${unit.prime?'1 em '+number.format(unit.odds):rarityLabel(unit.odds)}</strong>`:'';
+  const reference=unit.rarityReference??rarityReference(unit);
+  if(!reference)return '';
+  const formatted=number.format(reference.odds);
+  const hint=reference.traitKnown?'inclui a Trait da captura':'Trait original indisponível';
+  return `<strong class="rarity-value" title="Raridade base: 1 em ${formatted} recrutáveis · ${hint}">${unit.prime?'1 em '+formatted:rarityLabel(reference.odds)}</strong>`;
 }
+
 const empty=text=>`<p class="community-empty">${text}</p>`;
 
 async function squareAvatar(file){
@@ -175,8 +180,8 @@ export function createCommunity({spriteURL,onSession,onChallenge}){
     await loadSection();
   }
   function avatar(unit){
-    const {id,xp,stars,shiny,trait,traitSlots,activeSlot,nen,serial,odds}=unit;
-    const data=escape(JSON.stringify({id,xp,stars:stars??0,shiny,trait,traitSlots,activeSlot,nen,serial,odds}));
+    const {id,xp,stars,shiny,trait,traitSlots,activeSlot,nen,serial,odds,oddsBasis,rarityReference}=unit;
+    const data=escape(JSON.stringify({id,xp,stars:stars??0,shiny,trait,traitSlots,activeSlot,nen,serial,odds,oddsBasis,rarityReference}));
     const card=CHARACTERS[unit.id];
     return `<button class="unit-portrait" type="button" data-public-unit="${data}" aria-label="Ficha de ${escape(card.name)}"><img class="community-sprite" src="${spriteURL(spriteFor(unit))}" alt="" style="--unit-color:${COLORS[card.color]}"></button>`;
   }
@@ -185,8 +190,8 @@ export function createCommunity({spriteURL,onSession,onChallenge}){
   }
   function secretPortrait(unit,owner){
     if(!unit.portrait)return '<span></span>';
-    const {id,xp,stars,trait,traitSlots,activeSlot,nen,serial,odds,oddsBasis,capture}=unit;
-    const data=escape(JSON.stringify({id,shiny:!!unit.shiny,xp,stars,trait,traitSlots,activeSlot,nen,serial,odds,oddsBasis,capture,player:owner}));
+    const {id,xp,stars,trait,traitSlots,activeSlot,nen,serial,odds,oddsBasis,capture,rarityReference}=unit;
+    const data=escape(JSON.stringify({id,shiny:!!unit.shiny,xp,stars,trait,traitSlots,activeSlot,nen,serial,odds,oddsBasis,capture,rarityReference,player:owner}));
     return `<button class="unit-portrait" type="button" data-secret-unit="${data}" aria-label="Ficha de ${escape(unit.name)}"><img class="community-sprite" src="/api/private-art/${encodeURIComponent(unit.portrait)}" alt=""></button>`;
   }
   function secretOdds(unit){
@@ -258,7 +263,7 @@ export function createCommunity({spriteURL,onSession,onChallenge}){
     body.innerHTML=`<div class="community-toolbar"><nav class="community-tabs" aria-label="Comunidade">
       ${[['rarity','Raridade'],['power','Força'],['raid','Raid'],['tower','Torre'],['arena','Arena'],['friends','Amigos']].map(([id,label])=>`<button class="ghost" data-community-tab="${id}" aria-pressed="${id===section}">${label}</button>`).join('')}</nav>
       <div class="friend-actions">${authButtons('Vincular')} <button class="ghost" data-refresh>Atualizar</button><button class="ghost" data-my-profile>Meu perfil</button></div></div>
-      <p class="caption community-help">${section==='arena'?'Top 30 por pontos acumulados em duelos ranqueados.':section==='rarity'?'Capturas registradas por chance entre recrutáveis. As capturas pelo cálculo antigo aparecem na ficha do jogador.':section==='power'?'Soma dos atributos dos quatro personagens mais fortes do inventário, com Shiny e Traits.':section==='raid'?'Maior dano contra o chefe do ciclo atual.':section==='tower'?'Maior andar conquistado.':'Um presente de '+number.format(friends?.giftGold??GIFT_GOLD)+' ouro por amigo. Os três primeiros presentes recebidos no ciclo de amigos com pelo menos 3 dias de conta e 2 horas de jogo também dão um token de reroll cada. Reset às 12h, horário de Brasília.'}</p>
+      <p class="caption community-help">${section==='arena'?'Top 30 por pontos acumulados em duelos ranqueados.':section==='rarity'?'Ordenado pela chance registrada na captura. Os números exibidos mostram a raridade base, sem bônus.':section==='power'?'Soma dos atributos dos quatro personagens mais fortes do inventário, com Shiny e Traits.':section==='raid'?'Maior dano contra o chefe do ciclo atual.':section==='tower'?'Maior andar conquistado.':'Um presente de '+number.format(friends?.giftGold??GIFT_GOLD)+' ouro por amigo. Os três primeiros presentes recebidos no ciclo de amigos com pelo menos 3 dias de conta e 2 horas de jogo também dão um token de reroll cada. Reset às 12h, horário de Brasília.'}</p>
       ${section==='friends'?'<p class="daily-clock">Próximo reset <strong data-reset-clock>—</strong></p>'+friendList():rankArt()}`;
     tick();
   }
