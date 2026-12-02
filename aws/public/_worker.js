@@ -7623,7 +7623,7 @@ class ApiError extends Error {
   constructor(status,message,code){super(message);this.status=status;this.code=code;}
 }
 function reject(status,message,code){throw new ApiError(status,message,code);}
-const BUILD='nexus-namek-97';
+const BUILD='nexus-namek-98';
 const MAX_OBSERVATION_AGE=30000;
 const RANKINGS_TTL=15000;
 const rankingsCache=new WeakMap();
@@ -8274,23 +8274,42 @@ function publicSecretPortrait(character,shiny){
       ...(card.tier===PRIME_TIER?{prime:true}:{secret:true,tier:card.tier})}
     :{};
 }
-async function profileShowcase(db,id,stored,state){
-  const {results}=await db.prepare(`SELECT v.character,v.shiny,v.uid AS capture,max(r.odds) AS odds
+function compareRarity(a,b){
+  return (b.rarityReference?.odds??0)-(a.rarityReference?.odds??0)
+    ||a.name.localeCompare(b.name,'pt-BR')||(a.serial??0)-(b.serial??0);
+}
+function collectionRarity(state,records,recruitableOnly=false){
+  return state.collection.flatMap(unit=>{
+    const card=CHARACTERS[unit.id];
+    if(!card||isHiddenCard(unit.id)||!(unit.odds>0)||recruitableOnly&&unit.oddsBasis!=='recruitable')return [];
+    const original=Object.hasOwn(unit,'captureTrait')?unit:records.get(unit.uid);
+    const rarityReference=game.rarityReference(original&&original!==unit?{...original,odds:unit.odds}:unit);
+    return rarityReference?[{unit,name:card.name,serial:unit.serial,rarityReference}]:[];
+  });
+}
+function secretRarity(row,records){
+  const unit={shiny:row.shiny,capture:row.capture,...publicSecretPortrait(row.character,row.shiny),
+    ...(row.odds>0&&{odds:row.odds,oddsBasis:'recruitable'})};
+  return {...unit,rarityReference:referenceForRecord(unit,records)};
+}
+async function profileShowcase(db,id,state){
+  const {results}=await db.prepare(`SELECT v.character,v.shiny,v.uid AS capture,r.odds
     FROM nexus_prime_reveals v
     LEFT JOIN nexus_prime_records r ON r.player=v.player AND r.uid=v.uid
     WHERE v.player=?
-    GROUP BY v.character,v.shiny ORDER BY odds DESC,v.character,v.shiny`).bind(id).all();
-  const records=results.length?captureIndex(state):null;
-  const revealed=results.filter(row=>isHiddenCard(row.character)).map(({character,shiny,odds,capture})=>{
-    const unit={shiny,capture,...publicSecretPortrait(character,shiny),...(odds>0&&{odds,oddsBasis:'recruitable'})};
-    return {...unit,rarityReference:referenceForRecord(unit,records)};
-  });
-  const unranked=revealed.filter(unit=>!unit.odds).slice(0,5);
-  const ranked=[...stored.filter(unit=>!isHiddenCard(unit.id)),...revealed.filter(unit=>unit.odds)]
-    .sort((a,b)=>(b.odds??0)-(a.odds??0));
-  const highlights=ranked.slice(0,5-unranked.length);
-  return [...highlights,...unranked,...revealed.filter(unit=>unit.odds&&!highlights.includes(unit))]
-    .map(unit=>({...unit,rarityReference:referenceForRecord(unit)}));
+    ORDER BY v.uid`).bind(id).all();
+  const records=captureIndex(state);
+  const variants=new Map();
+  for(const unit of results.filter(row=>isHiddenCard(row.character)).map(row=>secretRarity(row,records)).sort(compareRarity)){
+    const key=unit.id+'/'+unit.shiny;
+    if(!variants.has(key))variants.set(key,unit);
+  }
+  const revealed=[...variants.values()];
+  const known=[...collectionRarity(state,records),...revealed.filter(unit=>unit.rarityReference)].sort(compareRarity);
+  const unranked=revealed.filter(unit=>!unit.rarityReference).slice(0,5);
+  const highlights=known.slice(0,5-unranked.length);
+  return [...highlights,...revealed.filter(unit=>unit.rarityReference&&!highlights.includes(unit)),...unranked]
+    .sort(compareRarity).map(row=>row.unit?{...summarize(row.unit),rarityReference:row.rarityReference}:row);
 }
 async function publicSecretVariants(db){
   const {results}=await db.prepare('SELECT character,max(shiny) AS shiny FROM nexus_prime_reveals GROUP BY character ORDER BY character').all();
@@ -8313,12 +8332,12 @@ function publicFormation(units,slots,leader,revealed){
   };
 }
 async function profile(db,id){
-  const row=await db.prepare('SELECT id,name,code,game,appearance,play_ms,rare_units FROM nexus_players WHERE id=?').bind(id).first();
+  const row=await db.prepare('SELECT id,name,code,game,appearance,play_ms FROM nexus_players WHERE id=?').bind(id).first();
   if(!row)reject(404,'Jogador não encontrado.');
   const state=JSON.parse(row.game);
   const appearance=JSON.parse(row.appearance);
   if(!canEquipBackground(appearance.background,row.code))appearance.background=DEFAULT_PROFILE.background;
-  const [revealed,showcase]=await Promise.all([publicSecretVariants(db),profileShowcase(db,id,JSON.parse(row.rare_units),state)]);
+  const [revealed,showcase]=await Promise.all([publicSecretVariants(db),profileShowcase(db,id,state)]);
   const {team,leaderId}=publicFormation(state.collection,state.team,state.leader,revealed);
   return {...publicPlayer(row),appearance,playMs:row.play_ms,encounters:state.wins+state.losses,towerCleared:state.towerCleared??0,leaderId,team,showcase};
 }
@@ -8504,57 +8523,52 @@ function scoreBoard(db,kind,limit){
       JOIN nexus_players p ON p.id=m.player WHERE m.day>=? GROUP BY p.id,p.name ORDER BY score DESC,p.name,p.id LIMIT ?`;
   return kind==='tower'?db.prepare(sql).bind(limit):db.prepare(sql).bind(week,limit);
 }
+function rarityLeaderboard(players,secrets){
+  const accounts=new Map();
+  const secretOwners=new Set(secrets.map(row=>row.player));
+  const ranked=[];
+  for(const row of players){
+    const state={collection:JSON.parse(row.collection)??[],log:JSON.parse(row.log),
+      expedition:{run:{recruits:JSON.parse(row.recruits),replay:{recruit:JSON.parse(row.recruit)}}}};
+    const records=captureIndex(state),player={id:row.id,name:row.name};
+    if(secretOwners.has(row.id))accounts.set(row.id,{player,records});
+    const candidates=collectionRarity(state,records,true).sort(compareRarity).slice(0,30);
+    for(const unit of candidates)ranked.push({...unit,player});
+  }
+  const unranked=new Map(),knownVariants=new Set();
+  for(const row of secrets){
+    if(!isHiddenCard(row.character))continue;
+    const account=accounts.get(row.player);
+    if(!account)continue;
+    const entry={...secretRarity(row,account.records),player:account.player};
+    const variant=row.player+'/'+row.character+'/'+row.shiny;
+    if(entry.rarityReference){ranked.push(entry);knownVariants.add(variant);}
+    else if(!unranked.has(variant))unranked.set(variant,entry);
+  }
+  ranked.sort((a,b)=>compareRarity(a,b)||a.player.id.localeCompare(b.player.id)||(a.capture??'').localeCompare(b.capture??''));
+  const top=ranked.slice(0,30).map(row=>row.unit?{...summarize(row.unit),player:row.player,rarityReference:row.rarityReference}:row);
+  const outside=ranked.slice(30).filter(row=>row.capture).slice(0,30).map(row=>({...row,outsideTop:true}));
+  const withoutOdds=[...unranked].filter(([variant])=>!knownVariants.has(variant)).map(([,row])=>row).sort(compareRarity);
+  return [...top,...outside,...withoutOdds];
+}
 async function rankings(db){
   const now=Date.now(),cached=rankingsCache.get(db);
   if(cached&&now-cached.at<RANKINGS_TTL)return cached.data;
-  const [power,rarity,raid,tower,arena]=await db.batch([
+  const [power,players,secrets,raid,tower,arena]=await db.batch([
     db.prepare('SELECT id,name,power,top_units FROM nexus_players ORDER BY power DESC,name,id LIMIT 30'),
-    db.prepare(`WITH captured AS (
-      SELECT p.id,p.name,u.value AS unit,json_extract(u.value,'$.odds') AS odds,
-        json_extract(u.value,'$.name') AS label,json_extract(u.value,'$.serial') AS serial,NULL AS capture
-      FROM nexus_players p,json_each(p.rare_units) u WHERE json_extract(u.value,'$.oddsBasis')='recruitable'
-      UNION ALL
-      SELECT p.id,p.name,json_object('odds',r.odds,'oddsBasis','recruitable','character',v.character,'shiny',v.shiny,'capture',r.uid),
-        r.odds,'Prime',0,r.uid FROM nexus_prime_records r JOIN nexus_players p ON p.id=r.player
-        JOIN nexus_prime_reveals v ON v.player=r.player AND v.uid=r.uid
-    ), ranked AS (
-      SELECT *,0 AS outside_top FROM captured ORDER BY odds DESC,label,serial,id,capture LIMIT 30
-    ), unranked_secret AS (
-      SELECT p.id,p.name,json_object('character',v.character,'shiny',v.shiny,'capture',min(v.uid)) AS unit,
-        NULL AS odds,'Prime' AS label,0 AS serial
-      FROM nexus_prime_reveals v JOIN nexus_players p ON p.id=v.player
-      WHERE NOT EXISTS(SELECT 1 FROM nexus_prime_records r WHERE r.player=v.player AND r.uid=v.uid)
-      GROUP BY p.id,p.name,v.character,v.shiny
-    ), outside_top AS (
-      SELECT c.id,c.name,c.unit,c.odds,c.label,c.serial,1 AS outside_top FROM captured c
-      WHERE c.capture IS NOT NULL AND NOT EXISTS(SELECT 1 FROM ranked r WHERE r.id=c.id AND r.capture=c.capture)
-      ORDER BY c.odds DESC,c.id,c.capture LIMIT 30
-    )
-    SELECT id,name,unit,outside_top FROM (
-      SELECT id,name,unit,odds,label,serial,outside_top FROM ranked
-      UNION ALL SELECT *,0 FROM unranked_secret
-      UNION ALL SELECT * FROM outside_top
-    ) ORDER BY outside_top,odds DESC,label,serial,id`),
+    db.prepare(`SELECT id,name,json_extract(game,'$.collection') AS collection,json_extract(game,'$.log') AS log,
+      json_extract(game,'$.expedition.run.recruits') AS recruits,json_extract(game,'$.expedition.run.replay.recruit') AS recruit
+      FROM nexus_players`),
+    db.prepare(`SELECT v.player,v.character,v.shiny,v.uid AS capture,r.odds FROM nexus_prime_reveals v
+      LEFT JOIN nexus_prime_records r ON r.player=v.player AND r.uid=v.uid ORDER BY v.player,v.uid`),
     db.prepare(`SELECT id,name,json_extract(game,'$.raid.bestDamage') AS score FROM nexus_players
-      WHERE json_extract(game,'$.raid.day')=? AND score>0 ORDER BY score DESC,id LIMIT 30`).bind(dailyCycle().day),
+      WHERE json_extract(game,'$.raid.day')=? AND score>0 ORDER BY score DESC,id LIMIT 30`).bind(dailyCycle(now).day),
     scoreBoard(db,'tower',30),scoreBoard(db,'arena',30)
   ]);
-  const rows=rarity.results.map(row=>({...row,unit:JSON.parse(row.unit)}));
-  const owners=[...new Set(rows.filter(row=>row.unit.character&&row.unit.odds).map(row=>row.id))];
-  const histories=new Map();
-  if(owners.length){
-    const {results}=await db.prepare('SELECT id,game FROM nexus_players WHERE id IN (SELECT value FROM json_each(?))').bind(JSON.stringify(owners)).all();
-    for(const row of results)histories.set(row.id,captureIndex(JSON.parse(row.game)));
-  }
   const revealed=await publicSecretVariants(db);
   const data={arena:arena.results.map(r=>({...r,league:arenaLeague(r.score).name})),raid:raid.results,tower:tower.results,power:power.results.map(({id,name,power,top_units})=>({player:{id,name},power,units:JSON.parse(top_units).flatMap(u=>!isHiddenCard(u.id)?[u]:
       revealed.has(u.id)&&(!u.shiny||revealed.get(u.id))?[{...u,...publicSecretPortrait(u.id,u.shiny),rarityReference:referenceForRecord(u)}]:[])})),
-    rarity:rows.flatMap(({id,name,unit,outside_top})=>{
-      const {character,...row}=unit;
-      if(isHiddenCard(row.id))return [];
-      const entry={...row,...publicSecretPortrait(character,row.shiny),...(outside_top&&{outsideTop:true}),player:{id,name}};
-      return [{...entry,rarityReference:referenceForRecord(entry,histories.get(id))}];
-    })};
+    rarity:rarityLeaderboard(players.results,secrets.results)};
   rankingsCache.set(db,{at:now,data});
   return data;
 }

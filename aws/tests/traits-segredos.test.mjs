@@ -186,9 +186,12 @@ test('Kami Tenchi revelado equipa em perfis e amistosos sem divulgar outros Prim
     unit('prime_tenchi','shiny',true),unit('dio-over-heaven','singular'));
   state.team=['public','secret','shiny','singular'];
   state.leader='public';
-  db.prepare('UPDATE nexus_players SET game=?,rare_units=? WHERE id=?').bind(JSON.stringify(state),
-    JSON.stringify(Array.from({length:30},(_,serial)=>({id:'kuririn',name:'Kuririn',serial,oddsBasis:'recruitable',odds:100000+serial}))),
-    owner.player.id).run();
+  for(let serial=1;serial<=30;serial++){
+    state.collection.push({...unit('rimuru-tempest','rare-'+serial,true),serial,oddsBasis:'recruitable',
+      odds:serial===30?5:100000+serial,trait:serial===30?'Voto de Nen':'Domínio Absoluto'});
+  }
+  state.collection.push({...unit('kuririn','boosted'),oddsBasis:'recruitable',odds:1e12,trait:null});
+  db.prepare('UPDATE nexus_players SET game=? WHERE id=?').bind(JSON.stringify(state),owner.player.id).run();
   db.prepare('INSERT INTO nexus_prime_reveals VALUES(?,?,?,?)').bind(owner.player.id,'public','prime_tenchi',0).run();
   db.prepare('INSERT INTO nexus_prime_records(player,uid,odds) VALUES(?,?,?)').bind(owner.player.id,'public',52308).run();
 
@@ -202,7 +205,11 @@ test('Kami Tenchi revelado equipa em perfis e amistosos sem divulgar outros Prim
   assert.deepEqual(opponents.find(p=>p.id===owner.player.id).team,profile.team);
   assert.equal(profile.showcase.find(unit=>unit.prime).odds,52308);
   const {rarity}=await api('/api/community/rankings',viewer.token);
-  assert.equal(rarity.filter(unit=>!unit.outsideTop).length,30);
+  const top=rarity.filter(unit=>!unit.outsideTop);
+  assert.equal(top.length,30);
+  assert.equal(top.at(-1).odds,5);
+  assert.ok(!top.some(unit=>unit.id==='kuririn'));
+  assert.ok(top.every((unit,index)=>index===0||unit.rarityReference.odds<=top[index-1].rarityReference.odds));
   assert.equal(rarity.find(unit=>unit.outsideTop).odds,52308);
   assert.doesNotMatch(JSON.stringify({profile,opponents,rarity}),/prime_zeno|ap-prime-zeno|ap-prime-tenchi-shiny|dio-over-heaven/);
 });
