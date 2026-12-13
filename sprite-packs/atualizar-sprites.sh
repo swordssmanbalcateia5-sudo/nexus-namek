@@ -4,7 +4,7 @@ umask 077
 
 repo=https://github.com/swordssmanbalcateia5-sudo/nexus-namek.git
 branch=sprites-navegador-dez12
-install_dir=/opt/alca-rng
+install_root=/opt/alca-rng
 api=http://127.0.0.1:4173/api/health
 old=nexus-namek-98
 new=nexus-namek-99
@@ -20,7 +20,14 @@ build() {
 }
 
 working=$(systemctl show alca-rng.service -p WorkingDirectory --value)
-[[ "$working" = "$install_dir" ]] || fail "Diretório do serviço diferente de $install_dir: $working"
+case "$working" in
+  "$install_root"|"$install_root/current"|"$install_root/releases/"*) ;;
+  *) fail "Diretório inesperado do serviço alca-rng: $working" ;;
+esac
+install_dir=$(realpath -e -- "$working") || fail "Diretório ativo indisponível: $working"
+[[ -f "$install_dir/public/game.js" && -f "$install_dir/server/index.js" ]] ||
+  fail "Arquivos do jogo ausentes no diretório ativo: $install_dir"
+printf 'Diretório ativo: %s\n' "$install_dir"
 current=$(build) || fail "A API local não respondeu em $api."
 if [[ "$current" = "$new" && -f "$install_dir/public/.sprites-dez12" ]]; then
   printf 'Este lote de sprites já está instalado na %s.\n' "$new"
@@ -103,6 +110,8 @@ node --check "$stage/final/public/_worker.js"
 node --check "$stage/final/public/sw.js"
 
 sudo -v
+[[ "$(realpath -e -- "$working")" = "$install_dir" && "$(build)" = "$old" ]] ||
+  fail "O deploy ativo mudou durante a preparação. Execute novamente."
 backup=$(sudo mktemp -d /var/backups/alca-sprites.XXXXXX)
 while IFS= read -r rel; do
   sudo install -d "$backup/$(dirname "$rel")"
