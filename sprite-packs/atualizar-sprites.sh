@@ -24,13 +24,14 @@ case "$working" in
   "$install_root"|"$install_root/current"|"$install_root/releases/"*) ;;
   *) fail "Diretório inesperado do serviço alca-rng: $working" ;;
 esac
-sudo -v
-install_dir=$(sudo realpath -e -- "$working") || fail "Diretório ativo indisponível: $working"
-sudo test -f "$install_dir/public/game.js" && sudo test -f "$install_dir/server/index.js" ||
+sudo -n -- python3 -c 'pass' ||
+  fail "A conta ubuntu não tem autorização não interativa para este instalador. Nenhum arquivo foi alterado."
+install_dir=$(sudo -n -- realpath -e -- "$working") || fail "Diretório ativo indisponível: $working"
+sudo -n -- test -f "$install_dir/public/game.js" && sudo -n -- test -f "$install_dir/server/index.js" ||
   fail "Arquivos do jogo ausentes no diretório ativo: $install_dir"
 printf 'Diretório ativo: %s\n' "$install_dir"
 current=$(build) || fail "A API local não respondeu em $api."
-if [[ "$current" = "$new" ]] && sudo test -f "$install_dir/public/.sprites-dez12"; then
+if [[ "$current" = "$new" ]] && sudo -n -- test -f "$install_dir/public/.sprites-dez12"; then
   printf 'Este lote de sprites já está instalado na %s.\n' "$new"
   exit
 fi
@@ -53,7 +54,7 @@ SUMS
 SUMS
 )
 
-sudo python3 - "$stage" "$pack" "$install_dir" "$old" "$new" <<'PY'
+sudo -n -- python3 - "$stage" "$pack" "$install_dir" "$old" "$new" <<'PY'
 import json, re, sys
 from contextlib import ExitStack
 from pathlib import Path
@@ -115,22 +116,21 @@ for relative in ('public/index.html','public/sw.js','public/_worker.js'):
 (stage / 'manifest').write_text('\n'.join(manifest)+'\n')
 print(f'{count} pares preparados. Sem correspondência exata: {", ".join(ignored)}.')
 PY
-sudo chown -R "$(id -u):$(id -g)" "$stage/final" "$stage/manifest" "$stage/probe"
+sudo -n -- chown -R "$(id -u):$(id -g)" "$stage/final" "$stage/manifest" "$stage/probe"
 node --check "$stage/final/public/_worker.js"
 node --check "$stage/final/public/sw.js"
 
-sudo -v
-[[ "$(sudo realpath -e -- "$working")" = "$install_dir" && "$(build)" = "$old" ]] ||
+[[ "$(sudo -n -- realpath -e -- "$working")" = "$install_dir" && "$(build)" = "$old" ]] ||
   fail "O deploy ativo mudou durante a preparação. Execute novamente."
-backup=$(sudo mktemp -d /var/backups/alca-sprites.XXXXXX)
+backup=$(sudo -n -- mktemp -d /var/backups/alca-sprites.XXXXXX)
 while IFS= read -r rel; do
-  sudo install -d "$backup/$(dirname "$rel")"
-  sudo cp -p -- "$install_dir/$rel" "$backup/$rel"
+  sudo -n -- install -d "$backup/$(dirname "$rel")"
+  sudo -n -- cp -p -- "$install_dir/$rel" "$backup/$rel"
 done < "$stage/manifest"
 
 replace() {
   local from=$1 to=$2
-  sudo sh -eu -c '
+  sudo -n -- sh -eu -c '
     tmp=$(mktemp "${2%/*}/.alca-sprite.XXXXXX")
     trap '\''rm -f -- "$tmp"'\'' EXIT
     cat -- "$1" >"$tmp"
@@ -146,7 +146,7 @@ rollback() {
   printf 'Atualização interrompida. Restaurando os arquivos de %s.\n' "$backup" >&2
   local failed=0
   while IFS= read -r rel; do replace "$backup/$rel" "$install_dir/$rel" || failed=1; done < "$stage/manifest"
-  sudo systemctl restart alca-rng.service || failed=1
+  sudo -n -- systemctl restart alca-rng.service || failed=1
   if (( failed )); then printf 'A restauração precisa de revisão manual: %s\n' "$backup" >&2; fi
   exit "$code"
 }
@@ -156,7 +156,7 @@ trap 'false' INT TERM
 while IFS= read -r rel; do
   replace "$stage/final/$rel" "$install_dir/$rel"
 done < "$stage/manifest"
-sudo systemctl restart alca-rng.service
+sudo -n -- systemctl restart alca-rng.service
 healthy=0
 for ((attempt=0; attempt<15; attempt++)); do
   if [[ "$(build 2>/dev/null)" = "$new" ]] && systemctl is-active --quiet alca-rng.service; then healthy=1; break; fi
@@ -168,6 +168,6 @@ for sprite in "$probe" "$probe-shiny"; do
   curl -fsS --max-time 5 "http://127.0.0.1:4173/art/$sprite.png" -o "$stage/served.png"
   cmp -s "$stage/served.png" "$stage/final/public/art/$sprite.png"
 done
-sudo touch "$install_dir/public/.sprites-dez12"
+sudo -n -- touch "$install_dir/public/.sprites-dez12"
 trap - ERR INT TERM
 printf 'Atualizado para %s. Backup dos arquivos anteriores: %s\n' "$new" "$backup"
