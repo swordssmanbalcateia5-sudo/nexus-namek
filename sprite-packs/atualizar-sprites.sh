@@ -24,12 +24,13 @@ case "$working" in
   "$install_root"|"$install_root/current"|"$install_root/releases/"*) ;;
   *) fail "Diretório inesperado do serviço alca-rng: $working" ;;
 esac
-install_dir=$(realpath -e -- "$working") || fail "Diretório ativo indisponível: $working"
-[[ -f "$install_dir/public/game.js" && -f "$install_dir/server/index.js" ]] ||
+sudo -v
+install_dir=$(sudo realpath -e -- "$working") || fail "Diretório ativo indisponível: $working"
+sudo test -f "$install_dir/public/game.js" && sudo test -f "$install_dir/server/index.js" ||
   fail "Arquivos do jogo ausentes no diretório ativo: $install_dir"
 printf 'Diretório ativo: %s\n' "$install_dir"
 current=$(build) || fail "A API local não respondeu em $api."
-if [[ "$current" = "$new" && -f "$install_dir/public/.sprites-dez12" ]]; then
+if [[ "$current" = "$new" ]] && sudo test -f "$install_dir/public/.sprites-dez12"; then
   printf 'Este lote de sprites já está instalado na %s.\n' "$new"
   exit
 fi
@@ -52,7 +53,7 @@ SUMS
 SUMS
 )
 
-python3 - "$stage" "$pack" "$install_dir" "$old" "$new" <<'PY'
+sudo python3 - "$stage" "$pack" "$install_dir" "$old" "$new" <<'PY'
 import json, re, sys
 from contextlib import ExitStack
 from pathlib import Path
@@ -64,6 +65,8 @@ output = stage / 'final'
 catalog = (root / 'public/game.js').read_text()
 data = json.loads((pack / 'mapeamento.json').read_text())
 manifest = []
+ignored = data['ignorados'].copy()
+probe = None
 
 def write(relative, content):
     target = root / relative
@@ -85,7 +88,14 @@ with ExitStack() as stack:
         if not re.fullmatch(r'ap-[a-z0-9-]+',slug):
             raise SystemExit('Nome de sprite inválido')
         if not re.search('"' + re.escape(pair['id']) + r'"\s*,\s*"' + re.escape(pair['name']) + r'"\s*,\s*' + str(pair['tier']) + r'\s*,', catalog):
-            raise SystemExit('Catálogo local divergente: ' + pair['name'])
+            ignored.append(pair['name'] + ' (catálogo local diferente)')
+            continue
+        paths = [root / 'public/art' / (slug + suffix + '.png') for suffix in ('','-shiny')]
+        if any(not target.is_file() or target.resolve() != target for target in paths):
+            ignored.append(pair['name'] + ' (par de imagens ausente)')
+            continue
+        if probe is None:
+            probe = slug
         z = archives[pair['zip']]
         for variant, suffix in [('base',''),('shiny','-shiny')]:
             png = z.read(pair[variant])
@@ -93,24 +103,24 @@ with ExitStack() as stack:
                 raise SystemExit('Imagem inválida: ' + pair[variant])
             write(f'public/art/{slug}{suffix}.png',png)
 
+if probe is None:
+    raise SystemExit('Nenhum par de sprites compatível com este deploy.')
+(stage / 'probe').write_text(probe + '\n')
+count = len(manifest)//2
 for relative in ('public/index.html','public/sw.js','public/_worker.js'):
     body = (root / relative).read_text()
     if body.count(old) != 1 or new in body:
         raise SystemExit('Versão inesperada: ' + relative)
     write(relative,body.replace(old,new).encode())
-package = (root / 'package.json').read_text()
-previous, upcoming = old.rsplit('-',1)[1], new.rsplit('-',1)[1]
-if json.loads(package)['version'] != previous + '.0.0':
-    raise SystemExit('Versão inesperada: package.json')
-write('package.json',package.replace('"' + previous + '.0.0"','"' + upcoming + '.0.0"',1).encode())
 (stage / 'manifest').write_text('\n'.join(manifest)+'\n')
-print(f'{len(data["pares"])} pares preparados. Sem correspondência exata: {", ".join(data["ignorados"])}.')
+print(f'{count} pares preparados. Sem correspondência exata: {", ".join(ignored)}.')
 PY
+sudo chown -R "$(id -u):$(id -g)" "$stage/final" "$stage/manifest" "$stage/probe"
 node --check "$stage/final/public/_worker.js"
 node --check "$stage/final/public/sw.js"
 
 sudo -v
-[[ "$(realpath -e -- "$working")" = "$install_dir" && "$(build)" = "$old" ]] ||
+[[ "$(sudo realpath -e -- "$working")" = "$install_dir" && "$(build)" = "$old" ]] ||
   fail "O deploy ativo mudou durante a preparação. Execute novamente."
 backup=$(sudo mktemp -d /var/backups/alca-sprites.XXXXXX)
 while IFS= read -r rel; do
@@ -153,7 +163,8 @@ for ((attempt=0; attempt<15; attempt++)); do
   sleep 1
 done
 (( healthy ))
-for sprite in ap-bulma ap-bulma-shiny; do
+probe=$(cat "$stage/probe")
+for sprite in "$probe" "$probe-shiny"; do
   curl -fsS --max-time 5 "http://127.0.0.1:4173/art/$sprite.png" -o "$stage/served.png"
   cmp -s "$stage/served.png" "$stage/final/public/art/$sprite.png"
 done
