@@ -56,7 +56,7 @@ test('Node serve o jogo e conserva a conta ao importar e reabrir um SQLite',asyn
     const html=await (await fetch(server.origin)).text();
     assert.match(html,/<title>Alca RNG/);
     assert.match(html,/name="nexus-build" content="nexus-namek-98"/);
-    assert.match(await (await fetch(server.origin+'/sw.js')).text(),/const CACHE = 'nexus-namek-98'/);
+    assert.match(await (await fetch(server.origin+'/sw.js')).text(),/const BUILD = 'nexus-namek-98'/);
     assert.equal((await fetch(server.origin+'/_worker.js')).status,404);
     assert.equal((await fetch(server.origin+'/art/ap-jotaro-over-heaven.png')).status,404);
     assert.equal((await fetch(server.origin+'/api/private-art/ap-jotaro-over-heaven')).status,404);
