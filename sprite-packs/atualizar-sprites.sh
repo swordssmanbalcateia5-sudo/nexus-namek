@@ -2,19 +2,16 @@
 set -Eeuo pipefail
 umask 077
 
-repo=https://github.com/swordssmanbalcateia5-sudo/nexus-namek.git
-branch=sprites-navegador-dez12
+pack_url=https://raw.githubusercontent.com/swordssmanbalcateia5-sudo/nexus-namek/a2857ad73c48fcc98a6ad9b2e69a5699906f8175/sprite-packs
 install_root=/opt/alca-rng
 api=http://127.0.0.1:4173/api/health
 old=nexus-namek-98
 new=nexus-namek-99
 
 fail() { printf '%s\n' "$*" >&2; exit 1; }
-for cmd in git curl python3 node sudo; do
+for cmd in curl python3 node sudo; do
   command -v "$cmd" >/dev/null || fail "Comando necessário: $cmd"
 done
-stage=$(mktemp -d)
-trap 'rm -rf -- "$stage"' EXIT
 build() {
   curl -fsS --max-time 4 "$api" | python3 -c 'import json,sys; print(json.load(sys.stdin)["build"])'
 }
@@ -37,13 +34,42 @@ if [[ "$current" = "$new" ]] && sudo -n -- test -f "$install_dir/public/.sprites
 fi
 [[ "$current" = "$old" ]] || fail "Servidor está na $current. Este pacote foi validado para atualizar a $old."
 
-printf 'Baixando o lote de sprites do GitHub...\n'
-git clone -q --depth=1 --single-branch --filter=blob:none --sparse --branch "$branch" "$repo" "$stage/repo"
-git -C "$stage/repo" sparse-checkout set sprite-packs
-pack="$stage/repo/sprite-packs"
-for archive in Alca-RNG-Sprites-Navegador.zip Naruto-Kurumi-Base-Shiny-v5.zip; do
-  cat "$pack/parts/$archive.part-"* > "$stage/$archive"
-done
+# The two ZIPs and the prepared PNGs coexist during validation.
+stage_parent=$(python3 - "${TMPDIR:-/tmp}" /var/tmp "$(getent passwd "$(id -u)" | cut -d: -f6)" <<'PYSPACE'
+import os, shutil, sys
+
+for directory in dict.fromkeys(sys.argv[1:]):
+    if os.path.isdir(directory) and os.access(directory, os.W_OK | os.X_OK):
+        if shutil.disk_usage(directory).free >= 450 * 1024**2:
+            print(directory)
+            break
+PYSPACE
+)
+if [[ -z "$stage_parent" ]]; then
+  df -h -- /tmp /var/tmp "$PWD" /opt/alca-rng /var/backups >&2
+  fail 'A preparação precisa de 450 MiB livres em um diretório temporário gravável. Nenhum arquivo do jogo foi alterado.'
+fi
+stage=$(mktemp -d -- "$stage_parent/nexus-sprites.XXXXXX")
+trap 'rm -rf -- "$stage"' EXIT
+pack="$stage"
+printf 'Baixando o lote de sprites em %s...\n' "$stage_parent"
+
+download() {
+  curl -fsSL --retry 2 --connect-timeout 10 --max-time 120 -o "$2" "$pack_url/$1"
+}
+download mapeamento.json "$pack/mapeamento.json"
+download_archive() {
+  local archive=$1 last=$2 index part
+  : > "$stage/$archive"
+  for ((index=0; index<=last; index++)); do
+    printf -v part '%s.part-%03d' "$archive" "$index"
+    download "parts/$part" "$stage/part"
+    cat -- "$stage/part" >> "$stage/$archive"
+  done
+  rm -- "$stage/part"
+}
+download_archive Alca-RNG-Sprites-Navegador.zip 32
+download_archive Naruto-Kurumi-Base-Shiny-v5.zip 1
 (cd "$stage" && sha256sum -c <<'SUMS'
 5ebc480142ce7c059344d9d08306ff8eaedff5a8bf384c7462fe4a7f9a86ac7c  Alca-RNG-Sprites-Navegador.zip
 3f43e648d3c99ae4995a5931e0e2c929baa33a1d3e4d1cc38f32266c72eeb508  Naruto-Kurumi-Base-Shiny-v5.zip
@@ -119,9 +145,36 @@ PY
 sudo -n -- chown -R "$(id -u):$(id -g)" "$stage/final" "$stage/manifest" "$stage/probe"
 node --check "$stage/final/public/_worker.js"
 node --check "$stage/final/public/sw.js"
+rm -- "$stage/Alca-RNG-Sprites-Navegador.zip" "$stage/Naruto-Kurumi-Base-Shiny-v5.zip"
 
 [[ "$(sudo -n -- realpath -e -- "$working")" = "$install_dir" && "$(build)" = "$old" ]] ||
   fail "O deploy ativo mudou durante a preparação. Execute novamente."
+sudo -n -- python3 - "$stage" "$install_dir" <<'PYSPACE'
+import shutil, sys
+from pathlib import Path
+
+stage, root = map(Path, sys.argv[1:])
+backup_root = Path('/var/backups')
+backup_size = growth = largest = 0
+for relative in (stage / 'manifest').read_text().splitlines():
+    before = (root / relative).stat().st_size
+    after = (stage / 'final' / relative).stat().st_size
+    backup_size += max(4096, (before + 4095) // 4096 * 4096)
+    growth += max(0, after - before)
+    largest = max(largest, before, after)
+
+required = {}
+for directory, size in [(root, growth + largest), (backup_root, backup_size)]:
+    device = directory.stat().st_dev
+    previous = required.get(device, (directory, 0))[1]
+    required[device] = (directory, previous + size)
+for directory, size in required.values():
+    needed = size + 16 * 1024**2
+    if shutil.disk_usage(directory).free < needed:
+        mib = (needed + 1024**2 - 1) // 1024**2
+        raise SystemExit(f'Espaço insuficiente em {directory}: são necessários {mib} MiB livres para backup e aplicação. Nenhum arquivo do jogo foi alterado.')
+PYSPACE
+
 backup=$(sudo -n -- mktemp -d /var/backups/alca-sprites.XXXXXX)
 while IFS= read -r rel; do
   sudo -n -- install -d "$backup/$(dirname "$rel")"
