@@ -1,0 +1,1019 @@
+{
+  "pares": {
+    "ap-bulma": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "01 - Comum/001 - Bulma - 01 Base.png",
+      "shiny": "01 - Comum/001 - Bulma - 02 Shiny.png",
+      "id": "bulma",
+      "name": "Bulma",
+      "tier": 1
+    },
+    "ap-hawk": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "01 - Comum/002 - Hawk - 01 Base.png",
+      "shiny": "01 - Comum/002 - Hawk - 02 Shiny.png",
+      "id": "hawk",
+      "name": "Hawk",
+      "tier": 1
+    },
+    "ap-iruka": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "01 - Comum/003 - Iruka - 01 Base.png",
+      "shiny": "01 - Comum/003 - Iruka - 02 Shiny.png",
+      "id": "iruka",
+      "name": "Iruka",
+      "tier": 1
+    },
+    "ap-kasumi-miwa": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "01 - Comum/004 - Kasumi Miwa - 01 Base.png",
+      "shiny": "01 - Comum/004 - Kasumi Miwa - 02 Shiny.png",
+      "id": "kasumi-miwa",
+      "name": "Kasumi Miwa",
+      "tier": 1
+    },
+    "ap-kobeni": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "01 - Comum/005 - Kobeni Higashiyama - 01 Base.png",
+      "shiny": "01 - Comum/005 - Kobeni Higashiyama - 02 Shiny.png",
+      "id": "kobeni",
+      "name": "Kobeni Higashiyama",
+      "tier": 1
+    },
+    "ap-magna": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "01 - Comum/006 - Magna - 01 Base.png",
+      "shiny": "01 - Comum/006 - Magna - 02 Shiny.png",
+      "id": "magna",
+      "name": "Magna",
+      "tier": 1
+    },
+    "ap-mumen-rider": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "01 - Comum/007 - Mumen Rider - 01 Base.png",
+      "shiny": "01 - Comum/007 - Mumen Rider - 02 Shiny.png",
+      "id": "mumen-rider",
+      "name": "Mumen Rider",
+      "tier": 1
+    },
+    "ap-speedwagon": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "01 - Comum/008 - Speedwagon - 01 Base.png",
+      "shiny": "01 - Comum/008 - Speedwagon - 02 Shiny.png",
+      "id": "speedwagon",
+      "name": "Speedwagon",
+      "tier": 1
+    },
+    "ap-tenten": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "01 - Comum/009 - Tenten - 01 Base.png",
+      "shiny": "01 - Comum/009 - Tenten - 02 Shiny.png",
+      "id": "tenten",
+      "name": "Tenten",
+      "tier": 1
+    },
+    "ap-usopp": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "01 - Comum/010 - Usopp - 01 Base.png",
+      "shiny": "01 - Comum/010 - Usopp - 02 Shiny.png",
+      "id": "usopp",
+      "name": "Usopp",
+      "tier": 1
+    },
+    "ap-yamcha": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "01 - Comum/011 - Yamcha - 01 Base.png",
+      "shiny": "01 - Comum/011 - Yamcha - 02 Shiny.png",
+      "id": "yamcha",
+      "name": "Yamcha",
+      "tier": 1
+    },
+    "ap-zushi": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "01 - Comum/012 - Zushi - 01 Base.png",
+      "shiny": "01 - Comum/012 - Zushi - 02 Shiny.png",
+      "id": "zushi",
+      "name": "Zushi",
+      "tier": 1
+    },
+    "ap-arataka-reigen": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "02 - Incomum/001 - Arataka Reigen - 01 Base.png",
+      "shiny": "02 - Incomum/001 - Arataka Reigen - 02 Shiny.png",
+      "id": "arataka-reigen",
+      "name": "Arataka Reigen",
+      "tier": 2
+    },
+    "ap-chopper": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "02 - Incomum/002 - Chopper - 01 Base.png",
+      "shiny": "02 - Incomum/002 - Chopper - 02 Shiny.png",
+      "id": "chopper",
+      "name": "Chopper",
+      "tier": 2
+    },
+    "ap-finral": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "02 - Incomum/003 - Finral - 01 Base.png",
+      "shiny": "02 - Incomum/003 - Finral - 02 Shiny.png",
+      "id": "finral",
+      "name": "Finral",
+      "tier": 2
+    },
+    "ap-howzer": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "02 - Incomum/004 - Howzer - 01 Base.png",
+      "shiny": "02 - Incomum/004 - Howzer - 02 Shiny.png",
+      "id": "howzer",
+      "name": "Howzer",
+      "tier": 2
+    },
+    "ap-ikkaku": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "02 - Incomum/005 - Ikkaku - 01 Base.png",
+      "shiny": "02 - Incomum/005 - Ikkaku - 02 Shiny.png",
+      "id": "ikkaku",
+      "name": "Ikkaku",
+      "tier": 2
+    },
+    "ap-inosuke": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "02 - Incomum/006 - Inosuke Hashibira - 01 Base.png",
+      "shiny": "02 - Incomum/006 - Inosuke Hashibira - 02 Shiny.png",
+      "id": "inosuke",
+      "name": "Inosuke Hashibira",
+      "tier": 2
+    },
+    "ap-iris": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "02 - Incomum/007 - Iris - 01 Base.png",
+      "shiny": "02 - Incomum/007 - Iris - 02 Shiny.png",
+      "id": "iris",
+      "name": "Iris",
+      "tier": 2
+    },
+    "ap-joseph-jovem": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "02 - Incomum/008 - Joseph - jovem - 01 Base.png",
+      "shiny": "02 - Incomum/008 - Joseph - jovem - 02 Shiny.png",
+      "id": "joseph-jovem",
+      "name": "Joseph · jovem",
+      "tier": 2
+    },
+    "ap-kuririn": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "02 - Incomum/009 - Kuririn - 01 Base.png",
+      "shiny": "02 - Incomum/009 - Kuririn - 02 Shiny.png",
+      "id": "kuririn",
+      "name": "Kuririn",
+      "tier": 2
+    },
+    "ap-leorio": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "02 - Incomum/010 - Leorio - 01 Base.png",
+      "shiny": "02 - Incomum/010 - Leorio - 02 Shiny.png",
+      "id": "leorio",
+      "name": "Leorio",
+      "tier": 2
+    },
+    "ap-nami": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "02 - Incomum/011 - Nami - 01 Base.png",
+      "shiny": "02 - Incomum/011 - Nami - 02 Shiny.png",
+      "id": "nami",
+      "name": "Nami",
+      "tier": 2
+    },
+    "ap-panda": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "02 - Incomum/012 - Panda - 01 Base.png",
+      "shiny": "02 - Incomum/012 - Panda - 02 Shiny.png",
+      "id": "panda",
+      "name": "Panda",
+      "tier": 2
+    },
+    "ap-shikamaru": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "02 - Incomum/013 - Shikamaru - 01 Base.png",
+      "shiny": "02 - Incomum/013 - Shikamaru - 02 Shiny.png",
+      "id": "shikamaru",
+      "name": "Shikamaru",
+      "tier": 2
+    },
+    "ap-snek": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "02 - Incomum/014 - Snek - 01 Base.png",
+      "shiny": "02 - Incomum/014 - Snek - 02 Shiny.png",
+      "id": "snek",
+      "name": "Snek",
+      "tier": 2
+    },
+    "ap-edward-elric": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "03 - Rara/001 - Edward Elric - 01 Base.png",
+      "shiny": "03 - Rara/001 - Edward Elric - 02 Shiny.png",
+      "id": "edward-elric",
+      "name": "Edward Elric",
+      "tier": 3
+    },
+    "ap-gilthunder": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "03 - Rara/002 - Gilthunder - 01 Base.png",
+      "shiny": "03 - Rara/002 - Gilthunder - 02 Shiny.png",
+      "id": "gilthunder",
+      "name": "Gilthunder",
+      "tier": 3
+    },
+    "ap-kenshin-himura": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "03 - Rara/003 - Kenshin Himura - 01 Base.png",
+      "shiny": "03 - Rara/003 - Kenshin Himura - 02 Shiny.png",
+      "id": "kenshin-himura",
+      "name": "Kenshin Himura",
+      "tier": 3
+    },
+    "ap-knuckle": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "03 - Rara/004 - Knuckle - 01 Base.png",
+      "shiny": "03 - Rara/004 - Knuckle - 02 Shiny.png",
+      "id": "knuckle",
+      "name": "Knuckle",
+      "tier": 3
+    },
+    "ap-koichi": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "03 - Rara/005 - Koichi - 01 Base.png",
+      "shiny": "03 - Rara/005 - Koichi - 02 Shiny.png",
+      "id": "koichi",
+      "name": "Koichi",
+      "tier": 3
+    },
+    "ap-maki-oze": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "03 - Rara/006 - Maki Oze - 01 Base.png",
+      "shiny": "03 - Rara/006 - Maki Oze - 02 Shiny.png",
+      "id": "maki_oze",
+      "name": "Maki Oze",
+      "tier": 3
+    },
+    "ap-neji": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "03 - Rara/007 - Neji - 01 Base.png",
+      "shiny": "03 - Rara/007 - Neji - 02 Shiny.png",
+      "id": "neji",
+      "name": "Neji",
+      "tier": 3
+    },
+    "ap-nobara": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "03 - Rara/008 - Nobara - 01 Base.png",
+      "shiny": "03 - Rara/008 - Nobara - 02 Shiny.png",
+      "id": "nobara",
+      "name": "Nobara",
+      "tier": 3
+    },
+    "ap-orihime": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "03 - Rara/009 - Orihime - 01 Base.png",
+      "shiny": "03 - Rara/009 - Orihime - 02 Shiny.png",
+      "id": "orihime",
+      "name": "Orihime",
+      "tier": 3
+    },
+    "ap-power": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "03 - Rara/010 - Power - 01 Base.png",
+      "shiny": "03 - Rara/010 - Power - 02 Shiny.png",
+      "id": "power",
+      "name": "Power",
+      "tier": 3
+    },
+    "ap-renji": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "03 - Rara/011 - Renji - 01 Base.png",
+      "shiny": "03 - Rara/011 - Renji - 02 Shiny.png",
+      "id": "renji",
+      "name": "Renji",
+      "tier": 3
+    },
+    "ap-rin": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "03 - Rara/012 - Rin Tohsaka - 01 Base.png",
+      "shiny": "03 - Rara/012 - Rin Tohsaka - 02 Shiny.png",
+      "id": "rin",
+      "name": "Rin Tohsaka",
+      "tier": 3
+    },
+    "ap-rock-lee": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "03 - Rara/013 - Rock Lee - 01 Base.png",
+      "shiny": "03 - Rara/013 - Rock Lee - 02 Shiny.png",
+      "id": "rocklee",
+      "name": "Rock Lee",
+      "tier": 3
+    },
+    "ap-tanktop-master": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "03 - Rara/014 - Tanktop Master - 01 Base.png",
+      "shiny": "03 - Rara/014 - Tanktop Master - 02 Shiny.png",
+      "id": "tanktop-master",
+      "name": "Tanktop Master",
+      "tier": 3
+    },
+    "ap-tenshinhan": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "03 - Rara/015 - Tenshinhan - 01 Base.png",
+      "shiny": "03 - Rara/015 - Tenshinhan - 02 Shiny.png",
+      "id": "tenshinhan",
+      "name": "Tenshinhan",
+      "tier": 3
+    },
+    "ap-tokyo-touka": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "03 - Rara/016 - Touka Kirishima - 01 Base.png",
+      "shiny": "03 - Rara/016 - Touka Kirishima - 02 Shiny.png",
+      "id": "tokyo-touka",
+      "name": "Touka Kirishima",
+      "tier": 3
+    },
+    "ap-vanessa": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "03 - Rara/017 - Vanessa - 01 Base.png",
+      "shiny": "03 - Rara/017 - Vanessa - 02 Shiny.png",
+      "id": "vanessa",
+      "name": "Vanessa",
+      "tier": 3
+    },
+    "ap-zenitsu": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "03 - Rara/018 - Zenitsu Agatsuma - 01 Base.png",
+      "shiny": "03 - Rara/018 - Zenitsu Agatsuma - 02 Shiny.png",
+      "id": "zenitsu",
+      "name": "Zenitsu Agatsuma",
+      "tier": 3
+    },
+    "ap-aoi-todo": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "04 - Epica/001 - Aoi Todo - 01 Base.png",
+      "shiny": "04 - Epica/001 - Aoi Todo - 02 Shiny.png",
+      "id": "aoi-todo",
+      "name": "Aoi Todo",
+      "tier": 4
+    },
+    "ap-arthur-boyle": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "04 - Epica/002 - Arthur Boyle - 01 Base.png",
+      "shiny": "04 - Epica/002 - Arthur Boyle - 02 Shiny.png",
+      "id": "arthur",
+      "name": "Arthur Boyle",
+      "tier": 4
+    },
+    "ap-aura": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "04 - Epica/003 - Aura Bella Fiora - 01 Base.png",
+      "shiny": "04 - Epica/003 - Aura Bella Fiora - 02 Shiny.png",
+      "id": "aura",
+      "name": "Aura Bella Fiora",
+      "tier": 4
+    },
+    "ap-bruno-bucciarati": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "04 - Epica/004 - Bruno Bucciarati - 01 Base.png",
+      "shiny": "04 - Epica/004 - Bruno Bucciarati - 02 Shiny.png",
+      "id": "bruno-bucciarati",
+      "name": "Bruno Bucciarati",
+      "tier": 4
+    },
+    "ap-diane": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "04 - Epica/005 - Diane - 01 Base.png",
+      "shiny": "04 - Epica/005 - Diane - 02 Shiny.png",
+      "id": "diane",
+      "name": "Diane",
+      "tier": 4
+    },
+    "ap-fubuki": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "04 - Epica/006 - Fubuki - 01 Base.png",
+      "shiny": "04 - Epica/006 - Fubuki - 02 Shiny.png",
+      "id": "fubuki",
+      "name": "Fubuki",
+      "tier": 4
+    },
+    "ap-gaara": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "04 - Epica/007 - Gaara - 01 Base.png",
+      "shiny": "04 - Epica/007 - Gaara - 02 Shiny.png",
+      "id": "gaara",
+      "name": "Gaara",
+      "tier": 4
+    },
+    "ap-gohan-namek": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "04 - Epica/008 - Gohan - Namek - 01 Base.png",
+      "shiny": "04 - Epica/008 - Gohan - Namek - 02 Shiny.png",
+      "id": "gohan",
+      "name": "Gohan · Namek",
+      "tier": 4
+    },
+    "ap-gowther": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "04 - Epica/009 - Gowther - 01 Base.png",
+      "shiny": "04 - Epica/009 - Gowther - 02 Shiny.png",
+      "id": "gowther",
+      "name": "Gowther",
+      "tier": 4
+    },
+    "ap-grimmjow": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "04 - Epica/010 - Grimmjow - 01 Base.png",
+      "shiny": "04 - Epica/010 - Grimmjow - 02 Shiny.png",
+      "id": "grimmjow",
+      "name": "Grimmjow",
+      "tier": 4
+    },
+    "ap-inuyasha": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "04 - Epica/011 - Inuyasha - 01 Base.png",
+      "shiny": "04 - Epica/011 - Inuyasha - 02 Shiny.png",
+      "id": "inuyasha",
+      "name": "Inuyasha",
+      "tier": 4
+    },
+    "ap-kakyoin": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "04 - Epica/012 - Kakyoin - 01 Base.png",
+      "shiny": "04 - Epica/012 - Kakyoin - 02 Shiny.png",
+      "id": "kakyoin",
+      "name": "Kakyoin",
+      "tier": 4
+    },
+    "ap-killua": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "04 - Epica/013 - Killua - 01 Base.png",
+      "shiny": "04 - Epica/013 - Killua - 02 Shiny.png",
+      "id": "killua",
+      "name": "Killua",
+      "tier": 4
+    },
+    "ap-kurapika": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "04 - Epica/014 - Kurapika - 01 Base.png",
+      "shiny": "04 - Epica/014 - Kurapika - 02 Shiny.png",
+      "id": "kurapika",
+      "name": "Kurapika",
+      "tier": 4
+    },
+    "ap-lancer": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "04 - Epica/015 - Lancer - Cú Chulainn - 01 Base.png",
+      "shiny": "04 - Epica/015 - Lancer - Cú Chulainn - 02 Shiny.png",
+      "id": "lancer",
+      "name": "Lancer · Cú Chulainn",
+      "tier": 4
+    },
+    "ap-luck": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "04 - Epica/016 - Luck - 01 Base.png",
+      "shiny": "04 - Epica/016 - Luck - 02 Shiny.png",
+      "id": "luck",
+      "name": "Luck",
+      "tier": 4
+    },
+    "ap-misaka-mikoto": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "04 - Epica/017 - Misaka Mikoto - 01 Base.png",
+      "shiny": "04 - Epica/017 - Misaka Mikoto - 02 Shiny.png",
+      "id": "misaka-mikoto",
+      "name": "Misaka Mikoto",
+      "tier": 4
+    },
+    "ap-rider": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "05 - Mitica/022 - Rider - Medusa - 01 Base.png",
+      "shiny": "05 - Mitica/022 - Rider - Medusa - 02 Shiny.png",
+      "id": "rider",
+      "name": "Rider · Medusa",
+      "tier": 5
+    },
+    "ap-yami": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "05 - Mitica/027 - Yami - 01 Base.png",
+      "shiny": "05 - Mitica/027 - Yami - 02 Shiny.png",
+      "id": "yami",
+      "name": "Yami",
+      "tier": 5
+    },
+    "ap-nanami": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "04 - Epica/018 - Nanami - 01 Base.png",
+      "shiny": "04 - Epica/018 - Nanami - 02 Shiny.png",
+      "id": "nanami",
+      "name": "Nanami",
+      "tier": 4
+    },
+    "ap-noelle": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "04 - Epica/019 - Noelle - 01 Base.png",
+      "shiny": "04 - Epica/019 - Noelle - 02 Shiny.png",
+      "id": "noelle",
+      "name": "Noelle",
+      "tier": 4
+    },
+    "ap-piccolo": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "04 - Epica/020 - Piccolo - 01 Base.png",
+      "shiny": "04 - Epica/020 - Piccolo - 02 Shiny.png",
+      "id": "piccolo",
+      "name": "Piccolo",
+      "tier": 4
+    },
+    "ap-polnareff": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "04 - Epica/021 - Polnareff - 01 Base.png",
+      "shiny": "04 - Epica/021 - Polnareff - 02 Shiny.png",
+      "id": "polnareff",
+      "name": "Polnareff",
+      "tier": 4
+    },
+    "ap-tokyo-rize": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "04 - Epica/022 - Rize Kamishiro - 01 Base.png",
+      "shiny": "04 - Epica/022 - Rize Kamishiro - 02 Shiny.png",
+      "id": "tokyo-rize",
+      "name": "Rize Kamishiro",
+      "tier": 4
+    },
+    "ap-alphonse-elric": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "05 - Mitica/001 - Alphonse Elric - 01 Base.png",
+      "shiny": "05 - Mitica/001 - Alphonse Elric - 02 Shiny.png",
+      "id": "alphonse-elric",
+      "name": "Alphonse Elric",
+      "tier": 5
+    },
+    "ap-bang": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "05 - Mitica/002 - Bang - 01 Base.png",
+      "shiny": "05 - Mitica/002 - Bang - 02 Shiny.png",
+      "id": "bang",
+      "name": "Bang",
+      "tier": 5
+    },
+    "ap-biscuit": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "05 - Mitica/003 - Biscuit - 01 Base.png",
+      "shiny": "05 - Mitica/003 - Biscuit - 02 Shiny.png",
+      "id": "biscuit",
+      "name": "Biscuit",
+      "tier": 5
+    },
+    "ap-byakuya": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "05 - Mitica/004 - Byakuya - 01 Base.png",
+      "shiny": "05 - Mitica/004 - Byakuya - 02 Shiny.png",
+      "id": "byakuya",
+      "name": "Byakuya",
+      "tier": 5
+    },
+    "ap-chrollo": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "05 - Mitica/005 - Chrollo - 01 Base.png",
+      "shiny": "05 - Mitica/005 - Chrollo - 02 Shiny.png",
+      "id": "chrollo",
+      "name": "Chrollo",
+      "tier": 5
+    },
+    "ap-demiurge": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "05 - Mitica/006 - Demiurge - 01 Base.png",
+      "shiny": "05 - Mitica/006 - Demiurge - 02 Shiny.png",
+      "id": "demiurge",
+      "name": "Demiurge",
+      "tier": 5
+    },
+    "ap-denji": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "05 - Mitica/007 - Denji - Chainsaw Man - 01 Base.png",
+      "shiny": "05 - Mitica/007 - Denji - Chainsaw Man - 02 Shiny.png",
+      "id": "denji",
+      "name": "Denji · Chainsaw Man",
+      "tier": 5
+    },
+    "ap-elizabeth-poderes-de-deusa": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "05 - Mitica/008 - Elizabeth - poderes de Deusa - 01 Base.png",
+      "shiny": "05 - Mitica/008 - Elizabeth - poderes de Deusa - 02 Shiny.png",
+      "id": "elizabeth-poderes-de-deusa",
+      "name": "Elizabeth · poderes de Deusa",
+      "tier": 5
+    },
+    "ap-flashy-flash": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "05 - Mitica/009 - Flashy Flash - 01 Base.png",
+      "shiny": "05 - Mitica/009 - Flashy Flash - 02 Shiny.png",
+      "id": "flashy-flash",
+      "name": "Flashy Flash",
+      "tier": 5
+    },
+    "ap-freeza-forma-final": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "05 - Mitica/010 - Freeza - Forma Final - 01 Base.png",
+      "shiny": "05 - Mitica/010 - Freeza - Forma Final - 02 Shiny.png",
+      "id": "freeza",
+      "name": "Freeza · Forma Final",
+      "tier": 5
+    },
+    "ap-frieren": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "05 - Mitica/011 - Frieren - 01 Base.png",
+      "shiny": "05 - Mitica/011 - Frieren - 02 Shiny.png",
+      "id": "frieren",
+      "name": "Frieren",
+      "tier": 5
+    },
+    "ap-genos": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "05 - Mitica/012 - Genos - 01 Base.png",
+      "shiny": "05 - Mitica/012 - Genos - 02 Shiny.png",
+      "id": "genos",
+      "name": "Genos",
+      "tier": 5
+    },
+    "ap-hisoka": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "05 - Mitica/013 - Hisoka - 01 Base.png",
+      "shiny": "05 - Mitica/013 - Hisoka - 02 Shiny.png",
+      "id": "hisoka",
+      "name": "Hisoka",
+      "tier": 5
+    },
+    "ap-aki": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "06 - Divina/001 - Aki Hayakawa - 01 Base.png",
+      "shiny": "06 - Divina/001 - Aki Hayakawa - 02 Shiny.png",
+      "id": "aki",
+      "name": "Aki Hayakawa",
+      "tier": 6
+    },
+    "ap-alucard": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "06 - Divina/002 - Alucard - 01 Base.png",
+      "shiny": "06 - Divina/002 - Alucard - 02 Shiny.png",
+      "id": "alucard",
+      "name": "Alucard",
+      "tier": 6
+    },
+    "ap-android-17-torneio-do-poder": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "06 - Divina/003 - Android 17 - 01 Base.png",
+      "shiny": "06 - Divina/003 - Android 17 - 02 Shiny.png",
+      "id": "android17",
+      "name": "Android 17",
+      "tier": 6
+    },
+    "ap-archer": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "06 - Divina/004 - Archer - EMIYA - 01 Base.png",
+      "shiny": "06 - Divina/004 - Archer - EMIYA - 02 Shiny.png",
+      "id": "archer",
+      "name": "Archer · EMIYA",
+      "tier": 6
+    },
+    "ap-baki": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "06 - Divina/005 - Baki Hanma - 01 Base.png",
+      "shiny": "06 - Divina/005 - Baki Hanma - 02 Shiny.png",
+      "id": "baki",
+      "name": "Baki Hanma",
+      "tier": 6
+    },
+    "ap-ban-pos-purgatorio": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "06 - Divina/006 - Ban - pós-Purgatório - 01 Base.png",
+      "shiny": "06 - Divina/006 - Ban - pós-Purgatório - 02 Shiny.png",
+      "id": "ban-pos-purgatorio",
+      "name": "Ban · pós-Purgatório",
+      "tier": 6
+    },
+    "ap-cocytus": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "06 - Divina/007 - Cocytus - 01 Base.png",
+      "shiny": "06 - Divina/007 - Cocytus - 02 Shiny.png",
+      "id": "cocytus",
+      "name": "Cocytus",
+      "tier": 6
+    },
+    "ap-coyote-starrk": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "06 - Divina/008 - Coyote Starrk - 01 Base.png",
+      "shiny": "06 - Divina/008 - Coyote Starrk - 02 Shiny.png",
+      "id": "starrk",
+      "name": "Coyote Starrk",
+      "tier": 6
+    },
+    "ap-dio": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "06 - Divina/009 - DIO - 01 Base.png",
+      "shiny": "06 - Divina/009 - DIO - 02 Shiny.png",
+      "id": "dio",
+      "name": "DIO",
+      "tier": 6
+    },
+    "ap-doflamingo": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "06 - Divina/010 - Donquixote Doflamingo - 01 Base.png",
+      "shiny": "06 - Divina/010 - Donquixote Doflamingo - 02 Shiny.png",
+      "id": "doflamingo",
+      "name": "Donquixote Doflamingo",
+      "tier": 6
+    },
+    "ap-geralt": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "06 - Divina/011 - Geralt de Rívia - 01 Base.png",
+      "shiny": "06 - Divina/011 - Geralt de Rívia - 02 Shiny.png",
+      "id": "geralt",
+      "name": "Geralt de Rívia",
+      "tier": 6
+    },
+    "ap-hoova-shisui": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "06 - Divina/012 - Hoova - Shisui Uchiha - 01 Base.png",
+      "shiny": "06 - Divina/012 - Hoova - Shisui Uchiha - 02 Shiny.png",
+      "id": "hoova-shisui",
+      "name": "Hoova · Shisui Uchiha",
+      "tier": 6
+    },
+    "ap-jolyne": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "06 - Divina/013 - Jolyne Cujoh - 01 Base.png",
+      "shiny": "06 - Divina/013 - Jolyne Cujoh - 02 Shiny.png",
+      "id": "jolyne",
+      "name": "Jolyne Cujoh",
+      "tier": 6
+    },
+    "ap-jotaro": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "06 - Divina/014 - Jotaro - 01 Base.png",
+      "shiny": "06 - Divina/014 - Jotaro - 02 Shiny.png",
+      "id": "jotaro",
+      "name": "Jotaro",
+      "tier": 6
+    },
+    "ap-tokyo-kaneki": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "06 - Divina/015 - Ken Kaneki - 01 Base.png",
+      "shiny": "06 - Divina/015 - Ken Kaneki - 02 Shiny.png",
+      "id": "tokyo-kaneki",
+      "name": "Ken Kaneki",
+      "tier": 6
+    },
+    "ap-kenjaku": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "06 - Divina/016 - Kenjaku - 01 Base.png",
+      "shiny": "06 - Divina/016 - Kenjaku - 02 Shiny.png",
+      "id": "kenjaku",
+      "name": "Kenjaku",
+      "tier": 6
+    },
+    "ap-kenpachi": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "06 - Divina/017 - Kenpachi - 01 Base.png",
+      "shiny": "06 - Divina/017 - Kenpachi - 02 Shiny.png",
+      "id": "kenpachi",
+      "name": "Kenpachi",
+      "tier": 6
+    },
+    "ap-king-asas-completas": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "06 - Divina/018 - King - asas completas - 01 Base.png",
+      "shiny": "06 - Divina/018 - King - asas completas - 02 Shiny.png",
+      "id": "king-asas-completas",
+      "name": "King · asas completas",
+      "tier": 6
+    },
+    "ap-kisuke-urahara": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "06 - Divina/019 - Kisuke Urahara - 01 Base.png",
+      "shiny": "06 - Divina/019 - Kisuke Urahara - 02 Shiny.png",
+      "id": "urahara",
+      "name": "Kisuke Urahara",
+      "tier": 6
+    },
+    "ap-lelouch": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "06 - Divina/020 - Lelouch - 01 Base.png",
+      "shiny": "06 - Divina/020 - Lelouch - 02 Shiny.png",
+      "id": "lelouch",
+      "name": "Lelouch",
+      "tier": 6
+    },
+    "ap-licht": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "06 - Divina/021 - Licht - 01 Base.png",
+      "shiny": "06 - Divina/021 - Licht - 02 Shiny.png",
+      "id": "licht",
+      "name": "Licht",
+      "tier": 6
+    },
+    "ap-mahoraga": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "06 - Divina/022 - Mahoraga - 01 Base.png",
+      "shiny": "06 - Divina/022 - Mahoraga - 02 Shiny.png",
+      "id": "mahoraga",
+      "name": "Mahoraga",
+      "tier": 6
+    },
+    "ap-mereoleona": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "06 - Divina/023 - Mereoleona - 01 Base.png",
+      "shiny": "06 - Divina/023 - Mereoleona - 02 Shiny.png",
+      "id": "mereoleona",
+      "name": "Mereoleona",
+      "tier": 6
+    },
+    "ap-merlin": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "06 - Divina/024 - Merlin - 01 Base.png",
+      "shiny": "06 - Divina/024 - Merlin - 02 Shiny.png",
+      "id": "merlin",
+      "name": "Merlin",
+      "tier": 6
+    },
+    "ap-neferpitou": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "06 - Divina/026 - Neferpitou - 01 Base.png",
+      "shiny": "06 - Divina/026 - Neferpitou - 02 Shiny.png",
+      "id": "neferpitou",
+      "name": "Neferpitou",
+      "tier": 6
+    },
+    "ap-netero": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "06 - Divina/027 - Netero - 01 Base.png",
+      "shiny": "06 - Divina/027 - Netero - 02 Shiny.png",
+      "id": "netero",
+      "name": "Netero",
+      "tier": 6
+    },
+    "ap-pickle": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "06 - Divina/028 - Pickle - 01 Base.png",
+      "shiny": "06 - Divina/028 - Pickle - 02 Shiny.png",
+      "id": "pickle",
+      "name": "Pickle",
+      "tier": 6
+    },
+    "ap-roy-mustang": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "06 - Divina/029 - Roy Mustang - 01 Base.png",
+      "shiny": "06 - Divina/029 - Roy Mustang - 02 Shiny.png",
+      "id": "roy-mustang",
+      "name": "Roy Mustang",
+      "tier": 6
+    },
+    "ap-tatsumaki": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "06 - Divina/030 - Tatsumaki - 01 Base.png",
+      "shiny": "06 - Divina/030 - Tatsumaki - 02 Shiny.png",
+      "id": "tatsumaki",
+      "name": "Tatsumaki",
+      "tier": 6
+    },
+    "ap-uryu-thousand-year-blood-war": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "06 - Divina/031 - Uryū - Thousand-Year Blood War - 01 Base.png",
+      "shiny": "06 - Divina/031 - Uryū - Thousand-Year Blood War - 02 Shiny.png",
+      "id": "uryu-thousand-year-blood-war",
+      "name": "Uryū · Thousand-Year Blood War",
+      "tier": 6
+    },
+    "ap-yoshikage-kira": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "06 - Divina/032 - Yoshikage Kira - 01 Base.png",
+      "shiny": "06 - Divina/032 - Yoshikage Kira - 02 Shiny.png",
+      "id": "yoshikage-kira",
+      "name": "Yoshikage Kira",
+      "tier": 6
+    },
+    "ap-yuta": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "06 - Divina/033 - Yuta - 01 Base.png",
+      "shiny": "06 - Divina/033 - Yuta - 02 Shiny.png",
+      "id": "yuta",
+      "name": "Yuta",
+      "tier": 6
+    },
+    "ap-zagred": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "06 - Divina/034 - Zagred - 01 Base.png",
+      "shiny": "06 - Divina/034 - Zagred - 02 Shiny.png",
+      "id": "zagred",
+      "name": "Zagred",
+      "tier": 6
+    },
+    "ap-akame": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "07 - Secreta/002 - Akame - 01 Base.png",
+      "shiny": "07 - Secreta/002 - Akame - 02 Shiny.png",
+      "id": "akame",
+      "name": "Akame",
+      "tier": 7
+    },
+    "ap-albedo": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "07 - Secreta/003 - Albedo - 01 Base.png",
+      "shiny": "07 - Secreta/003 - Albedo - 02 Shiny.png",
+      "id": "albedo",
+      "name": "Albedo",
+      "tier": 7
+    },
+    "ap-anos-voldigoad": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "07 - Secreta/004 - Anos Voldigoad - 01 Base.png",
+      "shiny": "07 - Secreta/004 - Anos Voldigoad - 02 Shiny.png",
+      "id": "anos-voldigoad",
+      "name": "Anos Voldigoad",
+      "tier": 7
+    },
+    "ap-alternatter-atem": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "07 - Secreta/006 - Atem - 01 Base.png",
+      "shiny": "07 - Secreta/006 - Atem - 02 Shiny.png",
+      "id": "alternatter-atem",
+      "name": "Atem",
+      "tier": 7
+    },
+    "ap-benimaru-shinmon": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "07 - Secreta/007 - Benimaru Shinmon - 01 Base.png",
+      "shiny": "07 - Secreta/007 - Benimaru Shinmon - 02 Shiny.png",
+      "id": "benimaru_shinmon",
+      "name": "Benimaru Shinmon",
+      "tier": 7
+    },
+    "ap-blast": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "07 - Secreta/008 - Blast - 01 Base.png",
+      "shiny": "07 - Secreta/008 - Blast - 02 Shiny.png",
+      "id": "blast",
+      "name": "Blast",
+      "tier": 7
+    },
+    "ap-broly-super": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "07 - Secreta/009 - Broly - Super - 01 Base.png",
+      "shiny": "07 - Secreta/009 - Broly - Super - 02 Shiny.png",
+      "id": "broly",
+      "name": "Broly · Super",
+      "tier": 7
+    },
+    "ap-cell": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "07 - Secreta/010 - Cell - 01 Base.png",
+      "shiny": "07 - Secreta/010 - Cell - 02 Shiny.png",
+      "id": "cell",
+      "name": "Cell",
+      "tier": 7
+    },
+    "ap-pistola": {
+      "zip": "Alca-RNG-Sprites-Navegador.zip",
+      "base": "07 - Secreta/011 - Demônio Pistola - 01 Base.png",
+      "shiny": "07 - Secreta/011 - Demônio Pistola - 02 Shiny.png",
+      "id": "pistola",
+      "name": "Demônio Pistola",
+      "tier": 7
+    },
+    "ap-kurumi": {
+      "zip": "Naruto-Kurumi-Base-Shiny-v5.zip",
+      "base": "Kurumi-Base.png",
+      "shiny": "Kurumi-Shiny.png",
+      "id": "kurumi",
+      "name": "Kurumi Tokisaki",
+      "tier": 8
+    },
+    "ap-obito-uchiha": {
+      "zip": "Naruto-Kurumi-Base-Shiny-v5.zip",
+      "base": "Obito-Base.png",
+      "shiny": "Obito-Shiny.png",
+      "id": "obito-uchiha",
+      "name": "Obito Uchiha",
+      "tier": 7
+    },
+    "ap-pain": {
+      "zip": "Naruto-Kurumi-Base-Shiny-v5.zip",
+      "base": "Pain-Base.png",
+      "shiny": "Pain-Shiny.png",
+      "id": "pain",
+      "name": "Pain",
+      "tier": 7
+    }
+  },
+  "ignorados": [
+    "Naruto (Clássico)",
+    "Aizen",
+    "Asta",
+    "Kakashi",
+    "Madara"
+  ]
+}
